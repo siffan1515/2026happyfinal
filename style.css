@@ -1204,15 +1204,22 @@ button {
 }
 
 /* =========================================
-   10. 手機版 RWD
+   10. 手機版 RWD（修正溢位縮放＋視覺收斂）
    ========================================= */
+.history-panel,
+.steps-panel {
+    min-width: 0;
+}
+
 @media (max-width: 820px) {
     .workspace {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
     }
 
     .history-panel {
         position: static;
+        padding: 14px;
     }
 
     .history-list {
@@ -1220,41 +1227,137 @@ button {
         overflow-x: auto;
         max-height: none;
         margin-right: 0;
-        padding: 2px 2px 8px;
+        padding: 2px 2px 6px;
+        gap: 8px;
+        scroll-snap-type: x proximity;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+    }
+
+    .history-list::-webkit-scrollbar {
+        display: none;
     }
 
     .history-row {
-        min-width: 190px;
+        min-width: 172px;
+        max-width: 220px;
         flex-shrink: 0;
+        scroll-snap-align: start;
+        border-color: var(--border);
+    }
+
+    .history-row.active {
+        border-color: var(--accent-border);
     }
 }
 
 @media (max-width: 600px) {
-
-    .container,
     .topbar-inner {
-        padding-left: 16px;
-        padding-right: 16px;
+        height: 54px;
+        padding: 0 16px;
+    }
+
+    .container {
+        padding: 0 16px 48px;
+    }
+
+    .hero {
+        padding: 28px 0 22px;
+    }
+
+    .page-title {
+        margin-bottom: 18px;
+        font-size: 1.75rem;
+    }
+
+    .input-box input {
+        padding: 15px 16px;
+        font-size: 1rem;
+    }
+
+    .start-btn {
+        padding: 11px 16px;
+        font-size: 0.96rem;
+    }
+
+    .quick-try {
+        margin-top: 12px;
+        gap: 6px;
+    }
+
+    .quick-try>span {
+        width: 100%;
+        text-align: center;
+        font-size: 0.78rem;
+    }
+
+    .quick-chip {
+        padding: 5px 11px;
+        font-size: 0.78rem;
+    }
+
+    /* 手機上把下方兩個外框改輕一點，避免一整疊粗黑框 */
+    .history-panel,
+    .steps-panel {
+        border-width: 1px;
+        border-color: var(--border-strong);
+    }
+
+    .panel-head {
+        padding-bottom: 10px;
+        margin-bottom: 10px;
     }
 
     .steps-panel {
-        padding: 18px;
+        padding: 16px 14px;
+        min-height: 0;
+    }
+
+    .steps-header {
+        padding-bottom: 12px;
+        margin-bottom: 14px;
+        gap: 8px;
+    }
+
+    .steps-goal {
+        font-size: 1.15rem;
+    }
+
+    .steps-list {
+        gap: 10px;
+    }
+
+    .step-item {
+        padding: 12px;
     }
 
     .step-main-row {
         flex-wrap: wrap;
+        gap: 10px;
     }
 
+    .step-text {
+        font-size: 0.94rem;
+        line-height: 1.55;
+    }
+
+    /* 按鈕對齊步驟文字左緣，不再孤單貼在右下角 */
     .step-actions {
         width: 100%;
-        justify-content: flex-end;
-        padding-left: 40px;
-        margin-top: 4px;
+        justify-content: flex-start;
+        padding-left: 38px;
+        margin-top: 2px;
     }
 
     .substeps-box,
     .stuck-panel {
-        margin-left: 0;
+        margin: 10px 0 2px;
+        padding: 12px;
+    }
+
+    .substeps-item,
+    .rescue-list li {
+        font-size: 0.87rem;
     }
 
     .reason-form {
@@ -1263,5 +1366,10 @@ button {
 
     .reason-submit {
         width: 100%;
+    }
+
+    .steps-hint {
+        text-align: left;
+        font-size: 0.76rem;
     }
 }
