@@ -18,6 +18,11 @@
     --accent-soft: #e6f4f2;
     --accent-ink: #ffffff;
 
+    --stuck: #c2562d;
+    --stuck-hover: #a84521;
+    --stuck-soft: #fdf1ec;
+    --stuck-border: rgba(194, 86, 45, 0.35);
+
     --ok: #15803d;
     --ok-soft: #e8f6ed;
     --warn: #b45309;
@@ -54,6 +59,11 @@ html[data-theme="dark"] {
     --accent-hover: #5eead4;
     --accent-soft: rgba(45, 212, 191, 0.14);
     --accent-ink: #072724;
+
+    --stuck: #f2936d;
+    --stuck-hover: #f6aa8c;
+    --stuck-soft: rgba(242, 147, 109, 0.13);
+    --stuck-border: rgba(242, 147, 109, 0.36);
 
     --ok: #4ade80;
     --ok-soft: rgba(74, 222, 128, 0.14);
@@ -107,7 +117,7 @@ button {
 }
 
 /* =========================================
-   3. 頂部列（對應手繪稿右上角 雲端狀態 + 圓鈕）
+   3. 頂部列
    ========================================= */
 .topbar {
     border-bottom: 1.5px solid var(--border);
@@ -188,7 +198,7 @@ button {
 }
 
 /* =========================================
-   4. 標題與兩層式輸入框（輸入你想做的事 + start）
+   4. 標題與兩層式輸入框
    ========================================= */
 .hero {
     max-width: 660px;
@@ -284,7 +294,7 @@ button {
 }
 
 /* =========================================
-   5. 下方雙欄工作區（左 my history / 右 步驟）
+   5. 雙欄工作區與自訂捲軸
    ========================================= */
 .workspace {
     display: grid;
@@ -335,9 +345,6 @@ button {
     border-radius: var(--radius-pill);
 }
 
-/* =========================================
-   自訂捲軸與 my history 清單質感優化
-   ========================================= */
 .history-list {
     display: flex;
     flex-direction: column;
@@ -346,11 +353,9 @@ button {
     overflow-y: auto;
     padding: 2px 8px 4px 2px;
     margin-right: -8px;
-    /* 讓捲軸靠向外框留白處，不擠壓卡片 */
     overscroll-behavior: contain;
 }
 
-/* Chrome / Edge / Safari：隱藏預設箭頭，改成極細圓角滑塊 */
 .history-list::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -379,29 +384,10 @@ button {
     background: color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
-/* Firefox 備援（包在 @supports 內，避免覆蓋 Windows Chrome/Edge 的去箭頭樣式） */
 @supports not selector(::-webkit-scrollbar) {
     .history-list {
         scrollbar-width: thin;
         scrollbar-color: var(--border) transparent;
-    }
-}
-
-/* 讓每一排右邊的「×」平常變淡，滑到該筆紀錄才浮現 */
-.history-del {
-    opacity: 0.25;
-    transition: opacity 0.16s ease, color 0.16s ease, background 0.16s ease;
-}
-
-.history-row:hover .history-del,
-.history-row:focus-within .history-del {
-    opacity: 1;
-}
-
-/* 手機等觸控螢幕保持清晰可點 */
-@media (hover: none) {
-    .history-del {
-        opacity: 0.65;
     }
 }
 
@@ -447,6 +433,11 @@ button {
     margin-top: 2px;
 }
 
+.history-meta-stuck {
+    color: var(--stuck);
+    font-weight: 600;
+}
+
 .history-del {
     border: none;
     background: transparent;
@@ -455,12 +446,24 @@ button {
     line-height: 1;
     padding: 4px 6px;
     border-radius: 6px;
-    transition: color 0.15s ease, background 0.15s ease;
+    opacity: 0.25;
+    transition: opacity 0.16s ease, color 0.16s ease, background 0.16s ease;
+}
+
+.history-row:hover .history-del,
+.history-row:focus-within .history-del {
+    opacity: 1;
 }
 
 .history-del:hover {
     color: var(--danger);
     background: var(--danger-soft);
+}
+
+@media (hover: none) {
+    .history-del {
+        opacity: 0.65;
+    }
 }
 
 .history-empty {
@@ -471,7 +474,7 @@ button {
 }
 
 /* =========================================
-   6. 右側步驟區
+   6. 右側步驟區（標記「做不到」模式）
    ========================================= */
 .steps-panel {
     padding: 24px 26px;
@@ -481,10 +484,12 @@ button {
 .steps-header {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 10px;
-    margin-bottom: 14px;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+    border-bottom: 1.5px solid var(--border);
 }
 
 .steps-goal {
@@ -496,31 +501,30 @@ button {
 
 .steps-header-right {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
 }
 
-.steps-progress-label {
+.steps-count-label {
     font-family: var(--font-mono);
-    font-size: 0.84rem;
+    font-size: 0.8rem;
+    color: var(--ink-muted);
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+}
+
+.steps-stuck-pill {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
     font-weight: 600;
-    color: var(--accent);
-}
-
-.progress-track {
-    height: 7px;
-    border-radius: 99px;
-    background: var(--surface-hover);
-    overflow: hidden;
-    margin-bottom: 20px;
-}
-
-.progress-fill {
-    height: 100%;
-    width: 0%;
-    background: var(--accent);
-    border-radius: 99px;
-    transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    color: var(--stuck);
+    background: var(--stuck-soft);
+    border: 1px solid var(--stuck-border);
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
 }
 
 .steps-list {
@@ -544,9 +548,9 @@ button {
     border-color: var(--ink-muted);
 }
 
-.step-item.done {
-    background: color-mix(in srgb, var(--surface-soft) 55%, var(--bg));
-    border-color: color-mix(in srgb, var(--accent) 28%, var(--border));
+.step-item.is-stuck {
+    border-color: var(--stuck-border);
+    background: color-mix(in srgb, var(--stuck-soft) 45%, var(--surface));
 }
 
 .step-main-row {
@@ -555,13 +559,13 @@ button {
     gap: 12px;
 }
 
-.step-check {
+.step-num {
     flex-shrink: 0;
     width: 28px;
     height: 28px;
     margin-top: 1px;
     border-radius: 50%;
-    border: 2px solid var(--border-strong);
+    border: 1.5px solid var(--border-strong);
     background: var(--surface);
     color: var(--ink-secondary);
     font-family: var(--font-mono);
@@ -572,10 +576,10 @@ button {
     transition: all 0.16s ease;
 }
 
-.step-item.done .step-check {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-ink);
+.step-item.is-stuck .step-num {
+    background: var(--stuck);
+    border-color: var(--stuck);
+    color: #fff;
 }
 
 .step-text {
@@ -586,87 +590,226 @@ button {
     padding-top: 1px;
 }
 
-.step-item.done .step-text {
-    text-decoration: line-through;
-    color: var(--ink-muted);
+.step-item.is-stuck .step-text {
+    color: var(--ink);
+    font-weight: 500;
 }
 
-.split-btn {
+.stuck-btn {
     flex-shrink: 0;
-    border: 1px solid var(--border);
+    border: 1.5px solid var(--border);
     background: var(--surface);
     color: var(--ink-secondary);
-    font-size: 0.78rem;
-    font-weight: 500;
-    padding: 4px 10px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 4px 11px;
     border-radius: var(--radius-pill);
     transition: all 0.16s ease;
 }
 
-.split-btn:hover:not(:disabled) {
-    border-color: var(--accent);
-    color: var(--accent);
-    background: var(--accent-soft);
+.stuck-btn:hover {
+    border-color: var(--stuck);
+    color: var(--stuck);
+    background: var(--stuck-soft);
 }
 
-.split-btn:disabled {
+.stuck-btn.is-active {
+    border-color: var(--stuck);
+    background: var(--stuck-soft);
+    color: var(--stuck);
+}
+
+.stuck-btn.is-open {
+    border-color: var(--ink-muted);
+    background: var(--surface-hover);
+    color: var(--ink);
+}
+
+/* 「做不到」展開區 */
+.stuck-panel {
+    margin: 12px 0 2px 40px;
+    padding: 14px 16px;
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    border: 1.5px dashed var(--stuck-border);
+    animation: fadeSlide 0.2s ease;
+}
+
+.stuck-prompt {
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--stuck);
+    margin: 0 0 10px;
+}
+
+.reason-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 11px;
+}
+
+.reason-chip {
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    color: var(--ink-secondary);
+    font-size: 0.82rem;
+    padding: 5px 12px;
+    border-radius: var(--radius-pill);
+    transition: all 0.15s ease;
+}
+
+.reason-chip:hover:not(:disabled) {
+    border-color: var(--stuck);
+    background: var(--stuck-soft);
+    color: var(--stuck);
+}
+
+.reason-chip:disabled {
+    opacity: 0.55;
+    cursor: wait;
+}
+
+.reason-form {
+    display: flex;
+    gap: 8px;
+}
+
+.reason-input {
+    flex: 1;
+    min-width: 0;
+    border: 1.5px solid var(--border);
+    background: var(--surface-soft);
+    border-radius: var(--radius-pill);
+    padding: 7px 14px;
+    font-size: 0.85rem;
+    outline: none;
+    transition: border-color 0.15s ease;
+}
+
+.reason-input:focus {
+    border-color: var(--stuck);
+}
+
+.reason-submit {
+    flex-shrink: 0;
+    border: none;
+    background: var(--stuck);
+    color: #fff;
+    font-size: 0.83rem;
+    font-weight: 700;
+    padding: 7px 16px;
+    border-radius: var(--radius-pill);
+    transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.reason-submit:hover:not(:disabled) {
+    background: var(--stuck-hover);
+}
+
+.reason-submit:disabled {
     opacity: 0.6;
     cursor: wait;
 }
 
-/* 拆細後的子步驟 */
-.substeps-list {
-    list-style: none;
-    margin: 12px 0 0 40px;
-    padding: 10px 0 0 14px;
-    border-left: 2px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+.rescue-loading {
     display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.substep-row {
-    display: flex;
-    align-items: flex-start;
-    gap: 9px;
-    font-size: 0.92rem;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.88rem;
     color: var(--ink-secondary);
-    cursor: pointer;
+    padding: 4px 0;
 }
 
-.substep-check {
-    flex-shrink: 0;
+.spinner-sm {
     width: 18px;
     height: 18px;
-    margin-top: 4px;
-    border-radius: 5px;
-    border: 1.5px solid var(--ink-muted);
-    background: var(--surface);
-    display: grid;
-    place-items: center;
-    font-size: 0.72rem;
-    color: var(--accent-ink);
+    border-radius: 50%;
+    border: 2.5px solid var(--border);
+    border-top-color: var(--stuck);
+    animation: spin 0.75s linear infinite;
+    flex-shrink: 0;
 }
 
-.substep-row.done .substep-check {
-    background: var(--accent);
-    border-color: var(--accent);
+.rescue-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
 }
 
-.substep-row.done .substep-text {
-    text-decoration: line-through;
-    color: var(--ink-muted);
+.rescue-reason-tag {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--stuck);
+    background: var(--stuck-soft);
+    padding: 2px 9px;
+    border-radius: var(--radius-pill);
 }
 
-.all-done-note {
-    margin-top: 18px;
-    padding: 12px 16px;
-    border-radius: var(--radius-sm);
-    background: var(--ok-soft);
-    color: var(--ok);
+.rescue-label {
+    font-size: 0.88rem;
     font-weight: 700;
-    font-size: 0.94rem;
-    text-align: center;
+    color: var(--ink);
+}
+
+.rescue-list {
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.rescue-list li {
+    position: relative;
+    padding-left: 16px;
+    font-size: 0.93rem;
+    color: var(--ink);
+    line-height: 1.58;
+}
+
+.rescue-list li::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 0.66em;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--stuck);
+}
+
+.rescue-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+}
+
+.btn-stuck-ghost {
+    border: 1.5px solid var(--stuck-border);
+    background: var(--stuck-soft);
+    color: var(--stuck);
+    border-radius: var(--radius-pill);
+    padding: 5px 12px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    transition: all 0.15s ease;
+}
+
+.btn-stuck-ghost:hover:not(:disabled) {
+    background: var(--stuck);
+    color: #fff;
+}
+
+.btn-stuck-ghost:disabled {
+    opacity: 0.6;
+    cursor: wait;
 }
 
 .steps-hint {
@@ -712,15 +855,15 @@ button {
 }
 
 /* =========================================
-   7. 按鈕與彈窗
+   7. 通用按鈕與設定彈窗
    ========================================= */
 .btn-ghost {
     border: 1px solid var(--border);
     background: var(--surface);
     color: var(--ink-secondary);
     border-radius: var(--radius-pill);
-    padding: 6px 13px;
-    font-size: 0.82rem;
+    padding: 5px 12px;
+    font-size: 0.8rem;
     font-weight: 500;
     transition: all 0.16s ease;
 }
@@ -875,6 +1018,18 @@ button {
     }
 }
 
+@keyframes fadeSlide {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
 /* =========================================
    8. 手機版 RWD
    ========================================= */
@@ -887,7 +1042,6 @@ button {
         position: static;
     }
 
-
     .history-list {
         flex-direction: row;
         overflow-x: auto;
@@ -895,7 +1049,6 @@ button {
         margin-right: 0;
         padding: 2px 2px 8px;
     }
-
 
     .history-row {
         min-width: 190px;
@@ -915,7 +1068,11 @@ button {
         padding: 18px;
     }
 
-    .substeps-list {
-        margin-left: 20px;
+    .stuck-panel {
+        margin-left: 0;
+    }
+
+    .reason-form {
+        flex-direction: column;
     }
 }

@@ -1,13 +1,26 @@
 /* ============================================================
    行動步驟處理器 — 核心邏輯（script.js）
-   把一件簡單的事拆成「從當下第一個動作開始」的一步步白話微步驟
+   把事情拆成日常微步驟，並針對「做不到」的那一步即時給更簡單的替代方案
    ============================================================ */
 
 const DEFAULT_CONFIG = {
-    // 上架 Vercel 時填 "/api/roadmap"；若只在本機預覽測試，請先在右上角設定清空這格改貼 API Key
+    // 上架 Vercel 時填 "/api/roadmap"；本機預覽測試請在右上角設定清空這格改貼 API Key
     proxyUrl: "/api/roadmap",
     model: "gemini-3.5-flash-lite"
 };
+
+const FALLBACK_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.6-flash"
+];
+
+const QUICK_REASONS = [
+    "沒力氣／懶得動",
+    "不知道怎麼開始",
+    "缺東西／環境不允許",
+    "這一步還是太大了"
+];
 
 const STORAGE_KEYS = {
     settings: "microstep_settings_v1",
@@ -15,7 +28,7 @@ const STORAGE_KEYS = {
     theme: "microstep_theme_v1"
 };
 
-// 內建 3 份範例（未接 API 時也能立刻體驗拆解效果）
+// 內建範例（demo-eat 第 4 步預先示範「做不到」後的替代方案）
 const DEMO_ITEMS = [
     {
         id: "demo-eat",
@@ -23,22 +36,27 @@ const DEMO_ITEMS = [
         goal: "我想吃東西",
         createdAt: "範例",
         steps: [
+            { text: "先把手機螢幕按暗，反扣放在旁邊，讓眼睛稍微離開畫面。", stuck: false, stuckReason: "", rescue: null },
+            { text: "雙手撐一下椅子或床沿，慢慢站起來伸個懶腰。", stuck: false, stuckReason: "", rescue: null },
+            { text: "確認手機、錢包和鑰匙有帶齊，順便穿上鞋或拖鞋。", stuck: false, stuckReason: "", rescue: null },
             {
-                text: "先把手機螢幕按暗，反扣放在旁邊，讓眼睛稍微離開畫面。",
-                done: false,
-                substeps: [
-                    { text: "按一下手機側邊的電源鍵把螢幕關掉。", done: false },
-                    { text: "把手機放到伸手稍微摸不到的桌子邊緣。", done: false },
-                    { text: "深吸一口氣再慢慢吐掉，把注意力拉回自己肚子上。", done: false }
-                ]
+                text: "打開門走出去，沿著平時熟悉的路慢慢往最近的超商或小吃店走。",
+                stuck: true,
+                stuckReason: "沒力氣／懶得動",
+                _openStuckPanel: true,
+                rescue: {
+                    label: "不出門也能先墊胃的更簡單做法",
+                    options: [
+                        "先不用出門，打開廚房或零食櫃看有沒有餅乾、麵包或泡麵。",
+                        "如果家裡真的沒東西，就滑開外送 App，點最近吃過最熟悉的一家。",
+                        "連挑都嫌煩的話，先去倒一杯溫水或飲料喝幾口，讓身體醒一點。"
+                    ]
+                }
             },
-            { text: "雙手撐一下椅子或床沿，慢慢站起來伸個懶腰。", done: false, substeps: [] },
-            { text: "確認手機、錢包和鑰匙有帶齊，順便穿上鞋或拖鞋。", done: false, substeps: [] },
-            { text: "打開門走出去，沿著平時熟悉的路慢慢往最近的超商或小吃店走。", done: false, substeps: [] },
-            { text: "走進店裡看一圈架上或菜單，不要想太久，挑一個你現在看了想吃的。", done: false, substeps: [] },
-            { text: "拿著東西去櫃檯結帳，拿到餐點後跟店員點個頭說聲謝謝。", done: false, substeps: [] },
-            { text: "找個舒服的位子坐下（或提回家放桌上），把包裝和餐具拆開擺好。", done: false, substeps: [] },
-            { text: "先專心把這頓飯一口一口吃完，邊吃邊喝幾口水或飲料。", done: false, substeps: [] }
+            { text: "走進店裡看一圈架上或菜單，不要想太久，挑一個你現在看了想吃的。", stuck: false, stuckReason: "", rescue: null },
+            { text: "拿著東西去櫃檯結帳，拿到餐點後跟店員點個頭說聲謝謝。", stuck: false, stuckReason: "", rescue: null },
+            { text: "找個舒服的位子坐下（或提回家放桌上），把包裝和餐具拆開擺好。", stuck: false, stuckReason: "", rescue: null },
+            { text: "先專心把這頓飯一口一口吃完，邊吃邊喝幾口水或飲料。", stuck: false, stuckReason: "", rescue: null }
         ]
     },
     {
@@ -47,14 +65,14 @@ const DEMO_ITEMS = [
         goal: "我想去洗澡但一直躺著",
         createdAt: "範例",
         steps: [
-            { text: "先把滑到一半的影片按暫停，手機放到床尾以外的地方。", done: false, substeps: [] },
-            { text: "先不要想洗澡，只要把被子掀開坐起來，雙腳踩到地板就好。", done: false, substeps: [] },
-            { text: "站起來走到衣櫃或晾衣架前，抓出等一下要換的內衣褲和衣服。", done: false, substeps: [] },
-            { text: "把換洗衣物和乾淨毛巾抱到浴室門外的架子上放好。", done: false, substeps: [] },
-            { text: "走進浴室把熱水打開，用手試試水溫調到舒服的熱度。", done: false, substeps: [] },
-            { text: "把身上的衣服脫下來丟進洗衣籃，先讓熱水沖過肩膀十秒鐘。", done: false, substeps: [] },
-            { text: "依平常順手的順序把身體和頭髮洗乾淨，沖掉泡沫後關水。", done: false, substeps: [] },
-            { text: "拿起毛巾把身體擦乾、換上乾淨衣服，再慢慢走回房間吹頭髮。", done: false, substeps: [] }
+            { text: "先把滑到一半的影片按暫停，手機放到床尾以外的地方。", stuck: false, stuckReason: "", rescue: null },
+            { text: "先不要想洗澡，只要把被子掀開坐起來，雙腳踩到地板就好。", stuck: false, stuckReason: "", rescue: null },
+            { text: "站起來走到衣櫃或晾衣架前，抓出等一下要換的內衣褲和衣服。", stuck: false, stuckReason: "", rescue: null },
+            { text: "把換洗衣物和乾淨毛巾抱到浴室門外的架子上放好。", stuck: false, stuckReason: "", rescue: null },
+            { text: "走進浴室把熱水打開，用手試試水溫調到舒服的熱度。", stuck: false, stuckReason: "", rescue: null },
+            { text: "把身上的衣服脫下來丟進洗衣籃，先讓熱水沖過肩膀十秒鐘。", stuck: false, stuckReason: "", rescue: null },
+            { text: "依平常順手的順序把身體和頭髮洗乾淨，沖掉泡沫後關水。", stuck: false, stuckReason: "", rescue: null },
+            { text: "拿起毛巾把身體擦乾、換上乾淨衣服，再慢慢走回房間吹頭髮。", stuck: false, stuckReason: "", rescue: null }
         ]
     },
     {
@@ -63,13 +81,13 @@ const DEMO_ITEMS = [
         goal: "我想整理亂掉的書桌",
         createdAt: "範例",
         steps: [
-            { text: "先拿一個空塑膠袋放在腳邊，準備用來裝所有垃圾。", done: false, substeps: [] },
-            { text: "掃視桌面，只挑「一看就是垃圾」的東西（衛生紙、飲料杯、廢紙）丟進袋子。", done: false, substeps: [] },
-            { text: "把不屬於書桌的東西（水壺、碗盤、衣服、充電器）先移到旁邊床鋪或餐桌。", done: false, substeps: [] },
-            { text: "把留下的書本和筆記本疊齊，推到桌子的同一側靠牆放好。", done: false, substeps: [] },
-            { text: "拿出一張濕紙巾或抹布，把空出來的桌面擦過一遍。", done: false, substeps: [] },
-            { text: "把筆筒、滑鼠和常用小物照你順手的位置放回桌面。", done: false, substeps: [] },
-            { text: "最後順手把腳邊那袋垃圾綁起來，丟到垃圾桶就完成了。", done: false, substeps: [] }
+            { text: "先拿一個空塑膠袋放在腳邊，準備用來裝所有垃圾。", stuck: false, stuckReason: "", rescue: null },
+            { text: "掃視桌面，只挑「一看就是垃圾」的東西（衛生紙、飲料杯、廢紙）丟進袋子。", stuck: false, stuckReason: "", rescue: null },
+            { text: "把不屬於書桌的東西（水壺、碗盤、衣服、充電器）先移到旁邊床鋪或餐桌。", stuck: false, stuckReason: "", rescue: null },
+            { text: "把留下的書本和筆記本疊齊，推到桌子的同一側靠牆放好。", stuck: false, stuckReason: "", rescue: null },
+            { text: "拿出一張濕紙巾或抹布，把空出來的桌面擦過一遍。", stuck: false, stuckReason: "", rescue: null },
+            { text: "把筆筒、滑鼠和常用小物照你順手的位置放回桌面。", stuck: false, stuckReason: "", rescue: null },
+            { text: "最後順手把腳邊那袋垃圾綁起來，丟到垃圾桶就完成了。", stuck: false, stuckReason: "", rescue: null }
         ]
     }
 ];
@@ -108,7 +126,7 @@ const els = {
 };
 
 // =========================================
-// 工具函式
+// 工具函式與資料正規化（相容舊版紀錄）
 // =========================================
 function escapeHtml(str) {
     return String(str ?? "")
@@ -127,6 +145,14 @@ function showToast(msg) {
     toastTimer = setTimeout(() => els.toast.classList.remove("show"), 2600);
 }
 
+function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isOverloadError(status, message) {
+    return status === 503 || /high demand|overloaded|unavailable/i.test(String(message || ""));
+}
+
 function hasLiveAI() {
     return Boolean(state.proxyUrl.trim() || state.apiKey.trim());
 }
@@ -135,17 +161,45 @@ function getActiveItem() {
     return state.history.find((item) => item.id === state.activeId) || null;
 }
 
-function getProgress(item) {
+function getStuckCount(item) {
     const list = Array.isArray(item?.steps) ? item.steps : [];
-    const total = list.length;
-    const done = list.filter((s) => s.done).length;
-    const pct = total ? Math.round((done / total) * 100) : 0;
-    return { done, total, pct };
+    return list.filter((s) => Boolean(s.stuck)).length;
 }
 
 function formatToday() {
     const d = new Date();
     return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+function normalizeStep(raw) {
+    const text = typeof raw === "string" ? raw.trim() : String(raw?.text || "").trim();
+    const rescue =
+        raw?.rescue && Array.isArray(raw.rescue.options) && raw.rescue.options.length > 0
+            ? {
+                label: String(raw.rescue.label || "替代做法").trim(),
+                options: raw.rescue.options.map((o) => String(o || "").trim()).filter(Boolean)
+            }
+            : null;
+
+    return {
+        text,
+        stuck: Boolean(raw?.stuck && (rescue || raw?.stuckReason)),
+        stuckReason: String(raw?.stuckReason || "").trim(),
+        rescue,
+        _openStuckPanel: Boolean(raw?._openStuckPanel),
+        _changingReason: false,
+        _loadingRescue: false
+    };
+}
+
+function normalizeItem(raw) {
+    return {
+        id: String(raw?.id || "st-" + Date.now()),
+        isDemo: Boolean(raw?.isDemo),
+        goal: String(raw?.goal || "").trim(),
+        createdAt: String(raw?.createdAt || formatToday()),
+        steps: (Array.isArray(raw?.steps) ? raw.steps : []).map(normalizeStep).filter((s) => s.text)
+    };
 }
 
 function extractJson(rawText) {
@@ -170,7 +224,7 @@ function extractJson(rawText) {
         } catch (_) { }
     }
 
-    throw new Error("回傳格式無法解析，請再按一次 start。");
+    throw new Error("回傳格式無法解析，請再試一次。");
 }
 
 // =========================================
@@ -181,19 +235,18 @@ function loadPersistedState() {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.settings) || "{}");
         if (typeof saved.apiKey === "string") state.apiKey = saved.apiKey;
         if (typeof saved.model === "string" && saved.model.trim()) state.model = saved.model.trim();
-        // 允許儲存空字串，避免本機清空 proxyUrl 後重新整理又跳回 /api/roadmap
         if (typeof saved.proxyUrl === "string") state.proxyUrl = saved.proxyUrl.trim();
     } catch (_) { }
 
     try {
         const savedHistory = JSON.parse(localStorage.getItem(STORAGE_KEYS.history) || "null");
         if (Array.isArray(savedHistory) && savedHistory.length > 0) {
-            state.history = savedHistory;
+            state.history = savedHistory.map(normalizeItem).filter((item) => item.steps.length > 0);
         } else {
-            state.history = JSON.parse(JSON.stringify(DEMO_ITEMS));
+            state.history = DEMO_ITEMS.map((item) => normalizeItem(JSON.parse(JSON.stringify(item))));
         }
     } catch (_) {
-        state.history = JSON.parse(JSON.stringify(DEMO_ITEMS));
+        state.history = DEMO_ITEMS.map((item) => normalizeItem(JSON.parse(JSON.stringify(item))));
     }
 
     state.activeId = state.history[0]?.id || null;
@@ -220,8 +273,16 @@ function saveSettings() {
 function saveHistory() {
     try {
         const clean = state.history.map((item) => ({
-            ...item,
-            steps: item.steps.map(({ _loadingSub, ...rest }) => rest)
+            id: item.id,
+            isDemo: item.isDemo,
+            goal: item.goal,
+            createdAt: item.createdAt,
+            steps: item.steps.map((s) => ({
+                text: s.text,
+                stuck: Boolean(s.stuck),
+                stuckReason: s.stuckReason || "",
+                rescue: s.rescue || null
+            }))
         }));
         localStorage.setItem(STORAGE_KEYS.history, JSON.stringify(clean));
     } catch (_) { }
@@ -252,22 +313,8 @@ function updateStatusPill() {
 }
 
 // =========================================
-// AI 呼叫層（支援後端代理 /api/roadmap 與直連 Gemini API）
+// AI 呼叫層（含 503 自動重試＋備援模型）
 // =========================================
-const FALLBACK_MODELS = [
-    "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
-    "gemini-3.6-flash"
-];
-
-function sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function isOverloadError(status, message) {
-    return status === 503 || /high demand|overloaded|unavailable/i.test(String(message || ""));
-}
-
 async function requestModelOnce(prompt, model) {
     if (state.proxyUrl.trim()) {
         const res = await fetch(state.proxyUrl.trim(), {
@@ -325,7 +372,6 @@ async function callAIForJSON(prompt) {
     let lastError = null;
 
     for (const model of modelsToTry) {
-        // 每個模型遇到 503 先等一下重試一次，還是滿載就換下一個模型
         for (let attempt = 0; attempt < 2; attempt++) {
             try {
                 return await requestModelOnce(prompt, model);
@@ -338,24 +384,27 @@ async function callAIForJSON(prompt) {
                         await sleep(800 + Math.random() * 500);
                         continue;
                     }
-                    break; // 換下一個備援模型
+                    break;
                 }
 
                 if (status === 429) {
                     throw new Error("呼叫太頻繁或超過暫時額度，請等十幾秒再試一次。");
                 }
-                throw err; // 400 / 401 / 404 等設定問題直接回報，不重複重送
+                throw err;
             }
         }
     }
 
     throw new Error(
         isOverloadError(lastError?.status, lastError?.message)
-            ? "目前 AI 伺服器流量較大，請過幾秒再按一次 start。"
+            ? "目前 AI 伺服器流量較大，請過幾秒再試一次。"
             : lastError?.message || "呼叫失敗，請稍後再試。"
     );
 }
-// 微步驟專用 Prompt：不要做規劃，只拆出日常、具體、順暢的小動作
+
+// =========================================
+// Prompt 區
+// =========================================
 function buildStepsPrompt(goal) {
     return `你是一個溫柔、務實的「行動微步驟拆解器」。使用者會輸入一件他想做（但可能不知道怎麼踏出第一步、或覺得有點懶得動）的事。
 
@@ -365,15 +414,6 @@ function buildStepsPrompt(goal) {
 1. **絕對不要寫成專案規劃**，不要分階段、不要寫原因、不要寫時間估算、不要寫工具清單或避坑提醒。
 2. 要從**身體當下第一個最小動作**開始（例如：放下手機、站起來、走去拿東西）。
 3. 每一步用**一句自然、好讀、稍微具體的繁體中文句子（台灣用語，約 15～35 字）**。不要簡短到只剩「走路」、「買」、「吃」兩三個字，但也不要囉唆成一段文章。
-4. 例如使用者輸入「我想吃東西」，理想結果像：
-   - 先把手機螢幕按暗，反扣放在旁邊，讓眼睛稍微離開畫面。
-   - 雙手撐一下椅子或床沿，慢慢站起來伸個懶腰。
-   - 確認手機、錢包和鑰匙有帶齊，順便穿上鞋或拖鞋。
-   - 打開門走出去，沿著平時熟悉的路慢慢往最近的超商或小吃店走。
-   - 走進店裡看一圈架上或菜單，不要想太久，挑一個你現在看了想吃的。
-   - 拿著東西去櫃檯結帳，拿到餐點後跟店員說聲謝謝。
-   - 找個舒服的位子坐下（或提回家放桌上），把包裝和餐具拆開擺好。
-   - 先專心把這頓飯一口一口吃完，邊吃邊喝幾口水或飲料。
 
 使用者想做的事：「${goal}」
 
@@ -386,18 +426,30 @@ function buildStepsPrompt(goal) {
 }`;
 }
 
-function buildSplitStepPrompt(goal, stepText) {
-    return `使用者正在做這件事：「${goal}」。
-目前卡在這一步：「${stepText}」。
+function buildRescuePrompt(goal, stepText, reason, previousOptions) {
+    const easierRule =
+        previousOptions && previousOptions.length > 0
+            ? `\n使用者剛剛看了以下建議，還是覺得做不到：\n${previousOptions.map((o) => `- ${o}`).join("\n")}\n請提供**門檻更低、更不費力、完全不同角度**的版本（可以允許跳過原本那一步或改成躺著也能做的替代方案）。`
+            : "";
 
-請把「這一步」再拆細成 **3 到 4 個更容易做到、幾乎不用動腦的小動作**（繁體中文台灣用語，每句約 12～28 字，不要太簡短也不要寫原因或教學）。
+    return `你是一個溫柔、不說教的行動輔助助手。使用者正在試著完成：「${goal}」。
+但他目前做到這一步卡住了：「${stepText}」。
+卡住原因：「${reason}」。${easierRule}
+
+請給他 **3 到 4 個門檻更低、當下真的做得到的替代做法或更小動作**（繁體中文台灣用語）。
+
+規則：
+1. 不要講大道理、不要鼓勵廢話、不要責備或叫他「加油克服」。
+2. 直接給具體動作，每句約 12～32 字，好讀、照著做就能動。
+3. 順便給一個簡短標題（14 字內），總結這個替代方向。
 
 請「只回傳合法 JSON」：
 {
-  "substeps": [
-    "小動作1",
-    "小動作2",
-    "小動作3"
+  "label": "簡短標題（例如：不出門的替代做法）",
+  "options": [
+    "具體小動作或替代方案1",
+    "具體小動作或替代方案2",
+    "具體小動作或替代方案3"
   ]
 }`;
 }
@@ -415,19 +467,75 @@ function renderHistory() {
 
     els.historyList.innerHTML = state.history
         .map((item) => {
-            const { done, total } = getProgress(item);
+            const stuckCount = getStuckCount(item);
             const isActive = item.id === state.activeId;
+            const metaBase = `${escapeHtml(item.isDemo ? "範例" : item.createdAt)} · ${item.steps.length} 步`;
+            const metaStuck = stuckCount > 0 ? ` · <span class="history-meta-stuck">${stuckCount} 卡關</span>` : "";
+
             return `
         <div class="history-row ${isActive ? "active" : ""}" data-select-id="${escapeHtml(item.id)}">
           <div class="history-row-main">
             <div class="history-row-title">${escapeHtml(item.goal)}</div>
-            <div class="history-row-meta">${escapeHtml(item.isDemo ? "範例" : item.createdAt)} · ${done}/${total}</div>
+            <div class="history-row-meta">${metaBase}${metaStuck}</div>
           </div>
           <button class="history-del" type="button" data-delete-id="${escapeHtml(item.id)}" title="刪除" aria-label="刪除紀錄">×</button>
         </div>
       `;
         })
         .join("");
+}
+
+function renderStuckPanel(step, idx) {
+    if (!step._openStuckPanel) return "";
+
+    if (step._loadingRescue) {
+        return `
+      <div class="stuck-panel">
+        <div class="rescue-loading">
+          <span class="spinner-sm"></span>
+          <span>正在幫你想一個更簡單的做法⋯⋯</span>
+        </div>
+      </div>
+    `;
+    }
+
+    if (step.rescue && !step._changingReason) {
+        return `
+      <div class="stuck-panel">
+        <div class="rescue-head">
+          ${step.stuckReason ? `<span class="rescue-reason-tag">${escapeHtml(step.stuckReason)}</span>` : ""}
+          <span class="rescue-label">${escapeHtml(step.rescue.label)}</span>
+        </div>
+
+        <ul class="rescue-list">
+          ${step.rescue.options.map((opt) => `<li>${escapeHtml(opt)}</li>`).join("")}
+        </ul>
+
+        <div class="rescue-actions">
+          <button class="btn-stuck-ghost" type="button" data-easier-idx="${idx}">還是做不到，再更簡單</button>
+          <button class="btn-ghost" type="button" data-change-reason="${idx}">換個原因</button>
+          <button class="btn-ghost" type="button" data-clear-stuck="${idx}">這步沒問題了</button>
+        </div>
+      </div>
+    `;
+    }
+
+    return `
+    <div class="stuck-panel">
+      <p class="stuck-prompt">這一步哪裡卡住了？選一個或直接寫：</p>
+
+      <div class="reason-chips">
+        ${QUICK_REASONS.map(
+        (r) => `<button class="reason-chip" type="button" data-reason-idx="${idx}" data-reason="${escapeHtml(r)}">${escapeHtml(r)}</button>`
+    ).join("")}
+      </div>
+
+      <form class="reason-form" data-custom-form="${idx}">
+        <input class="reason-input" type="text" placeholder="或寫一下卡在哪（例如：外面下雨不想出門）" autocomplete="off" />
+        <button class="reason-submit" type="submit">幫我想辦法</button>
+      </form>
+    </div>
+  `;
 }
 
 function renderStepsPanel() {
@@ -452,12 +560,12 @@ function renderStepsPanel() {
         return;
     }
 
-    const { done, total, pct } = getProgress(item);
+    const stuckCount = getStuckCount(item);
 
     const bannerHtml = !hasLiveAI()
         ? `
       <div class="mode-banner">
-        <span>目前為範例展示，點右上角「雲端未連線」設定後就能拆解任何你想做的事。</span>
+        <span>目前為範例展示，點右上角「雲端未連線」設定後就能拆解任何事與調整卡關步驟。</span>
         <button class="btn-ghost" type="button" data-open-settings="1">設定連線</button>
       </div>
     `
@@ -465,71 +573,49 @@ function renderStepsPanel() {
 
     const listHtml = item.steps
         .map((step, idx) => {
-            const substeps = Array.isArray(step.substeps) ? step.substeps : [];
-            const subHtml = substeps.length
-                ? `
-          <ul class="substeps-list">
-            ${substeps
-                    .map(
-                        (sub, sIdx) => `
-                  <li class="substep-row ${sub.done ? "done" : ""}" data-toggle-sub="${idx}:${sIdx}">
-                    <span class="substep-check">${sub.done ? "✓" : ""}</span>
-                    <span class="substep-text">${escapeHtml(sub.text)}</span>
-                  </li>
-                `
-                    )
-                    .join("")}
-          </ul>
-        `
-                : "";
+            const btnText = step._openStuckPanel
+                ? "收起"
+                : step.rescue
+                    ? "看替代做法"
+                    : "做不到";
 
-            const splitLabel = step._loadingSub ? "拆解中⋯" : substeps.length ? "已拆細" : "拆細";
+            const btnClass = step._openStuckPanel
+                ? "stuck-btn is-open"
+                : step.stuck
+                    ? "stuck-btn is-active"
+                    : "stuck-btn";
 
             return `
-        <li class="step-item ${step.done ? "done" : ""}">
+        <li class="step-item ${step.stuck ? "is-stuck" : ""}">
           <div class="step-main-row">
+            <span class="step-num">${idx + 1}</span>
+            <span class="step-text" data-toggle-panel="${idx}">${escapeHtml(step.text)}</span>
             <button
-              class="step-check"
+              class="${btnClass}"
               type="button"
-              data-toggle-step="${idx}"
-              aria-label="標記第 ${idx + 1} 步"
-            >${step.done ? "✓" : idx + 1}</button>
-
-            <span class="step-text" data-toggle-step="${idx}">${escapeHtml(step.text)}</span>
-
-            <button
-              class="split-btn"
-              type="button"
-              data-split-step="${idx}"
-              ${step._loadingSub || substeps.length > 0 ? "disabled" : ""}
-            >${splitLabel}</button>
+              data-toggle-panel="${idx}"
+              aria-expanded="${step._openStuckPanel ? "true" : "false"}"
+            >${btnText}</button>
           </div>
-          ${subHtml}
+          ${renderStuckPanel(step, idx)}
         </li>
       `;
         })
         .join("");
-
-    const allDoneHtml =
-        pct === 100 ? `<div class="all-done-note">做到了！所有步驟都完成囉。</div>` : "";
 
     els.stepsPanel.innerHTML = `
     ${bannerHtml}
     <div class="steps-header">
       <h2 class="steps-goal">${escapeHtml(item.goal)}</h2>
       <div class="steps-header-right">
-        <span class="steps-progress-label">${done} / ${total}</span>
-        ${done > 0 ? `<button class="btn-ghost" type="button" data-reset-done="1">全部重置</button>` : ""}
+        <span class="steps-count-label">共 ${item.steps.length} 步</span>
+        ${stuckCount > 0 ? `<span class="steps-stuck-pill">${stuckCount} 步做不到</span>` : ""}
+        ${stuckCount > 0 ? `<button class="btn-ghost" type="button" data-clear-all-stuck="1">清除標記</button>` : ""}
       </div>
     </div>
 
-    <div class="progress-track">
-      <div class="progress-fill" style="width:${pct}%"></div>
-    </div>
-
     <ol class="steps-list">${listHtml}</ol>
-    ${allDoneHtml}
-    <div class="steps-hint">點文字或圈圈就能打勾；覺得哪一步太卡，可以按右邊「拆細」。</div>
+    <div class="steps-hint">不用每一步都勉強自己；哪一步卡住就點右邊「做不到」，讓 AI 換個更簡單的。</div>
   `;
 }
 
@@ -564,11 +650,7 @@ async function handleGenerate(e) {
     try {
         const parsed = await callAIForJSON(buildStepsPrompt(goal));
         const rawSteps = Array.isArray(parsed?.steps) ? parsed.steps : [];
-        const steps = rawSteps
-            .map((s) => (typeof s === "string" ? s.trim() : String(s?.text || "").trim()))
-            .filter(Boolean)
-            .slice(0, 12)
-            .map((text) => ({ text, done: false, substeps: [] }));
+        const steps = rawSteps.map(normalizeStep).filter((s) => s.text).slice(0, 12);
 
         if (steps.length === 0) {
             throw new Error("沒有收到步驟內容，請換個說法再試一次。");
@@ -586,7 +668,7 @@ async function handleGenerate(e) {
         state.activeId = newItem.id;
         saveHistory();
         els.goalInput.value = "";
-        showToast("拆好了，從第 1 步開始吧！");
+        showToast("拆好了！卡在哪一步就點「做不到」");
     } catch (err) {
         console.error(err);
         showToast(err.message || "拆解失敗，請檢查雲端連線設定");
@@ -597,37 +679,53 @@ async function handleGenerate(e) {
     }
 }
 
-async function handleSplitStep(idx) {
+async function handleGenerateRescue(idx, reason, isEasier) {
     const item = getActiveItem();
     const step = item?.steps?.[idx];
-    if (!step || (step.substeps && step.substeps.length > 0)) return;
+    if (!step) return;
 
     if (!hasLiveAI()) {
         openSettingsModal();
-        showToast("接上雲端 AI 後，任何一步都能再拆更細！");
+        showToast("接上雲端 AI 後，就能針對做不到的步驟換個做法！");
         return;
     }
 
-    step._loadingSub = true;
-    renderStepsPanel();
+    const prevStuck = step.stuck;
+    const prevReason = step.stuckReason;
+    const previousOptions = isEasier && step.rescue ? step.rescue.options : null;
+    const finalReason = String(reason || prevReason || "這一步現在做不到").trim();
+
+    step._openStuckPanel = true;
+    step._loadingRescue = true;
+    step._changingReason = false;
+    step.stuck = true;
+    step.stuckReason = finalReason;
+    renderAll();
 
     try {
-        const parsed = await callAIForJSON(buildSplitStepPrompt(item.goal, step.text));
-        const list = Array.isArray(parsed?.substeps) ? parsed.substeps : [];
-        step.substeps = list
-            .map((s) => String(s || "").trim())
+        const parsed = await callAIForJSON(buildRescuePrompt(item.goal, step.text, finalReason, previousOptions));
+        const options = (Array.isArray(parsed?.options) ? parsed.options : [])
+            .map((o) => String(o || "").trim())
             .filter(Boolean)
-            .slice(0, 5)
-            .map((text) => ({ text, done: false }));
+            .slice(0, 5);
 
-        if (step.substeps.length === 0) throw new Error("沒有產生子步驟，請再試一次。");
+        if (options.length === 0) throw new Error("沒有收到替代做法，請再試一次。");
+
+        step.rescue = {
+            label: String(parsed?.label || (isEasier ? "再更簡單的替代做法" : "替代做法")).trim(),
+            options
+        };
         saveHistory();
     } catch (err) {
         console.error(err);
-        showToast(err.message || "拆細失敗");
+        if (!step.rescue) {
+            step.stuck = prevStuck;
+            step.stuckReason = prevReason;
+        }
+        showToast(err.message || "產生替代做法失敗");
     } finally {
-        step._loadingSub = false;
-        renderStepsPanel();
+        step._loadingRescue = false;
+        renderAll();
     }
 }
 
@@ -659,7 +757,7 @@ document.querySelectorAll(".quick-chip").forEach((chip) => {
         if (!demo) return;
         els.goalInput.value = demo.goal;
         if (!state.history.some((h) => h.id === demo.id)) {
-            state.history.unshift(JSON.parse(JSON.stringify(demo)));
+            state.history.unshift(normalizeItem(JSON.parse(JSON.stringify(demo))));
             saveHistory();
         }
         state.activeId = demo.id;
@@ -695,49 +793,82 @@ els.stepsPanel.addEventListener("click", (e) => {
         return;
     }
 
-    if (e.target.closest("[data-reset-done]")) {
+    if (e.target.closest("[data-clear-all-stuck]")) {
         const item = getActiveItem();
         if (!item) return;
         item.steps.forEach((s) => {
-            s.done = false;
-            (s.substeps || []).forEach((sub) => (sub.done = false));
+            s.stuck = false;
+            s.stuckReason = "";
+            s.rescue = null;
+            s._openStuckPanel = false;
+            s._changingReason = false;
         });
         saveHistory();
         renderAll();
+        showToast("已清除所有卡關標記");
         return;
     }
 
-    const splitBtn = e.target.closest("[data-split-step]");
-    if (splitBtn) {
-        handleSplitStep(Number(splitBtn.dataset.splitStep));
-        return;
-    }
-
-    const subToggle = e.target.closest("[data-toggle-sub]");
-    if (subToggle) {
-        const [sIdx, subIdx] = subToggle.dataset.toggleSub.split(":").map(Number);
-        const sub = getActiveItem()?.steps?.[sIdx]?.substeps?.[subIdx];
-        if (sub) {
-            sub.done = !sub.done;
-            saveHistory();
-            renderStepsPanel();
-        }
-        return;
-    }
-
-    const toggle = e.target.closest("[data-toggle-step]");
-    if (toggle) {
-        const item = getActiveItem();
-        const step = item?.steps?.[Number(toggle.dataset.toggleStep)];
+    const clearBtn = e.target.closest("[data-clear-stuck]");
+    if (clearBtn) {
+        const step = getActiveItem()?.steps?.[Number(clearBtn.dataset.clearStuck)];
         if (!step) return;
-        const before = getProgress(item).pct;
-        step.done = !step.done;
+        step.stuck = false;
+        step.stuckReason = "";
+        step.rescue = null;
+        step._openStuckPanel = false;
+        step._changingReason = false;
         saveHistory();
         renderAll();
-        if (before < 100 && getProgress(item).pct === 100) {
-            showToast("做到了！這件事全部完成！");
-        }
+        return;
     }
+
+    const changeReasonBtn = e.target.closest("[data-change-reason]");
+    if (changeReasonBtn) {
+        const step = getActiveItem()?.steps?.[Number(changeReasonBtn.dataset.changeReason)];
+        if (!step) return;
+        step._changingReason = true;
+        step._openStuckPanel = true;
+        renderStepsPanel();
+        return;
+    }
+
+    const easierBtn = e.target.closest("[data-easier-idx]");
+    if (easierBtn) {
+        const idx = Number(easierBtn.dataset.easierIdx);
+        const step = getActiveItem()?.steps?.[idx];
+        if (!step || step._loadingRescue) return;
+        handleGenerateRescue(idx, step.stuckReason, true);
+        return;
+    }
+
+    const reasonChip = e.target.closest("[data-reason]");
+    if (reasonChip) {
+        const idx = Number(reasonChip.dataset.reasonIdx);
+        const step = getActiveItem()?.steps?.[idx];
+        if (!step || step._loadingRescue) return;
+        handleGenerateRescue(idx, reasonChip.dataset.reason, false);
+        return;
+    }
+
+    const toggle = e.target.closest("[data-toggle-panel]");
+    if (toggle) {
+        const step = getActiveItem()?.steps?.[Number(toggle.dataset.togglePanel)];
+        if (!step) return;
+        step._openStuckPanel = !step._openStuckPanel;
+        step._changingReason = false;
+        renderStepsPanel();
+    }
+});
+
+els.stepsPanel.addEventListener("submit", (e) => {
+    const form = e.target.closest("[data-custom-form]");
+    if (!form) return;
+    e.preventDefault();
+    const idx = Number(form.dataset.customForm);
+    const input = form.querySelector("input");
+    const reason = input ? input.value.trim() : "";
+    handleGenerateRescue(idx, reason || "這一步現在做不到", false);
 });
 
 els.statusBtn.addEventListener("click", openSettingsModal);
