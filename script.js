@@ -254,9 +254,21 @@ function updateStatusPill() {
 // =========================================
 // AI 呼叫層（支援後端代理 /api/roadmap 與直連 Gemini API）
 // =========================================
-async function callAIForJSON(prompt) {
-    const model = state.model.trim() || DEFAULT_CONFIG.model;
+const FALLBACK_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.6-flash"
+];
 
+function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isOverloadError(status, message) {
+    return status === 503 || /high demand|overloaded|unavailable/i.test(String(message || ""));
+}
+
+async function requestModelOnce(prompt, model) {
     if (state.proxyUrl.trim()) {
         const res = await fetch(state.proxyUrl.trim(), {
             method: "POST",
@@ -265,7 +277,9 @@ async function callAIForJSON(prompt) {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-            throw new Error(data?.error || `雲端代理回應錯誤（HTTP ${res.status}）`);
+            const err = new Error(data?.error || `雲端代理回應錯誤（HTTP ${res.status}）`);
+            err.status = res.status;
+            throw err;
         }
         const text =
             data.text ||
@@ -296,13 +310,51 @@ async function callAIForJSON(prompt) {
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-        throw new Error(`Gemini API 失敗：${data?.error?.message || "HTTP " + res.status}`);
+        const err = new Error(data?.error?.message || `HTTP ${res.status}`);
+        err.status = res.status;
+        throw err;
     }
 
     const rawText = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
     return extractJson(rawText);
 }
 
+async function callAIForJSON(prompt) {
+    const preferred = state.model.trim() || DEFAULT_CONFIG.model;
+    const modelsToTry = [...new Set([preferred, ...FALLBACK_MODELS])];
+    let lastError = null;
+
+    for (const model of modelsToTry) {
+        // 每個模型遇到 503 先等一下重試一次，還是滿載就換下一個模型
+        for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+                return await requestModelOnce(prompt, model);
+            } catch (err) {
+                lastError = err;
+                const status = err?.status;
+
+                if (isOverloadError(status, err.message)) {
+                    if (attempt === 0) {
+                        await sleep(800 + Math.random() * 500);
+                        continue;
+                    }
+                    break; // 換下一個備援模型
+                }
+
+                if (status === 429) {
+                    throw new Error("呼叫太頻繁或超過暫時額度，請等十幾秒再試一次。");
+                }
+                throw err; // 400 / 401 / 404 等設定問題直接回報，不重複重送
+            }
+        }
+    }
+
+    throw new Error(
+        isOverloadError(lastError?.status, lastError?.message)
+            ? "目前 AI 伺服器流量較大，請過幾秒再按一次 start。"
+            : lastError?.message || "呼叫失敗，請稍後再試。"
+    );
+}
 // 微步驟專用 Prompt：不要做規劃，只拆出日常、具體、順暢的小動作
 function buildStepsPrompt(goal) {
     return `你是一個溫柔、務實的「行動微步驟拆解器」。使用者會輸入一件他想做（但可能不知道怎麼踏出第一步、或覺得有點懶得動）的事。
