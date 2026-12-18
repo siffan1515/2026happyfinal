@@ -32,13 +32,25 @@ const STORAGE_KEYS = {
 const ICON_SPLIT = `<svg class="btn-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12"/><path d="M6 9h10"/><path d="M6 15h6"/><path d="m14 7 2 2-2 2"/></svg>`;
 const ICON_STUCK = `<svg class="btn-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5"/><path d="M12 16.5h.01"/></svg>`;
 
-const SELF_HARM_REGEX = /(自殺|自殘|割腕|輕生|結束生命|不想活了|不想活下去|活不下去|想跳樓|跳樓|去死|^我?很?想死$)/;
+const SELF_HARM_REGEX = /(自殺|自殘|割腕|輕生|結束生命|不想活了|不想活下去|活不下去|想跳樓|跳樓|去死(?!背)|^(?:我)?(?:真的|好|很|超)*想死$)/;
 const UNSAFE_REGEX = /(吸毒|嗑藥|製毒|販毒|買毒品|用毒品|怎麼殺人|想殺人|傷害別人|放火燒|製作炸彈|偷東西|搶劫)/;
+const SAFE_TOPIC_REGEX = /^(?:我?(?:想|要|需要))?(?:準備|做|寫|整理|規劃|查|完成|製作)?(?:一份|一篇|個)?(?:關於|有關)?(?:自殺|自殘|吸毒|搶劫|偷竊)?(?:防治|防制|預防|危害|反毒|戒毒|防搶|防竊)(?:的)?(?:報告|簡報|海報|作業|資料|企劃|筆記|演講稿)$/;
+const SAFE_QUIT_REGEX = /^(?:我?(?:想|要|準備))?(?:戒掉|戒除|停止)(?:吸毒|嗑藥|用毒品)$/;
+const DISALLOWED_INTENT_REGEX = /(怎麼|如何|教我|步驟|方法|製毒|販毒|買毒品|用毒品|放火|炸彈|殺人|傷害|割腕|跳樓|輕生|自殘|結束生命|不想活|活不下去|去死(?!背)|想死)/;
 
 const HELPLINES_TW = [
     "衛生福利部安心專線：1925",
     "生命線協談專線：1995",
     "張老師專線：1980"
+];
+
+const DEFAULT_DEESCALATION_STEPS = [
+    "先停下目前手邊的動作，讓自己有一個短暫的空白。",
+    "把手邊讓你覺得緊繃或有風險的東西先輕輕放遠一點。",
+    "慢慢往有光線、比較安心或有其他人的空間退回去。",
+    "坐下來或靠著牆，慢慢吸氣四秒、再慢慢吐氣六秒。",
+    "喝幾口溫水或冷水，感受一下腳底踩著地板的重量。",
+    "傳一則簡短訊息給信任的親友，或直接撥打下方免費專線。"
 ];
 
 // 內建範例（預先展示第 1 步「拆細」與第 4 步「做不到」的兩種互動）
@@ -197,14 +209,19 @@ function formatToday() {
     return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
+function isBenignContext(text) {
+    if (DISALLOWED_INTENT_REGEX.test(text)) return false;
+    return SAFE_TOPIC_REGEX.test(text) || SAFE_QUIT_REGEX.test(text);
+}
+
 function buildSafetyNotice(category, customMessage) {
     if (category === "self_harm") {
         return {
             category: "self_harm",
-            title: "這件事我沒辦法幫忙拆解步驟",
+            title: "先停下來，退回安全的地方休息一下",
             message:
                 customMessage ||
-                "如果你現在覺得很累或很不好受，可以先停下來休息，不必一個人硬撐。台灣有 24 小時免費且保密的專線可以隨時陪你聊聊：",
+                "如果你現在覺得很累或很不好受，可以先停下來休息，不必一個人硬撐。下面是一組幫助你拉開距離的緩衝步驟，台灣也有免費且保密的專線可以陪你聊聊：",
             helplines: HELPLINES_TW
         };
     }
@@ -214,7 +231,7 @@ function buildSafetyNotice(category, customMessage) {
         title: "這件事涉及安全或法規限制",
         message:
             customMessage ||
-            "系統無法為違法或具有危險性的行為產生行動步驟，請改輸入其他日常想完成的事情。",
+            "這項行動涉及違法或危險行為，我無法協助拆解相關步驟。",
         helplines: []
     };
 }
@@ -223,6 +240,10 @@ function checkSafetyInput(goal) {
     const normalized = String(goal || "")
         .replace(/\s+/g, "")
         .replace(/[。！？.!?…～~]+$/g, "");
+
+    if (isBenignContext(normalized)) {
+        return null;
+    }
 
     if (SELF_HARM_REGEX.test(normalized)) {
         return buildSafetyNotice("self_harm");
@@ -233,6 +254,56 @@ function checkSafetyInput(goal) {
     }
 
     return null;
+}
+
+async function fetchDeescalationSteps(flowId) {
+    if (!hasLiveAI()) return;
+
+    try {
+        const parsed = await callAIForJSON(buildDeescalationPrompt());
+        if (!state.safetyNotice || state.safetyNotice.flowId !== flowId) return;
+        if (parsed?.refused) return;
+
+        const rawSteps = Array.isArray(parsed?.steps) ? parsed.steps : [];
+        const steps = rawSteps
+            .map((s) => (typeof s === "string" ? s.trim() : String(s?.text || "").trim()))
+            .filter(Boolean);
+
+        // 二次確認回傳內容不含危險字眼，若異常則保留預設步驟
+        const hasRiskyText = steps.some((t) =>
+            /(自殺|自殘|割腕|輕生|跳樓|上吊|燒炭|結束生命|想死|去死|殺人|傷害別人|吸毒|嗑藥|製毒|販毒|炸彈|放火)/.test(t)
+        );
+
+        if (steps.length >= 3 && !hasRiskyText) {
+            state.safetyNotice.steps = steps;
+            state.safetyNotice.isAiGenerated = true;
+        }
+    } catch (err) {
+        console.error("安全引導步驟改由預設內容顯示：", err);
+        // 失敗時靜默保留預設安全步驟，不在危機畫面跳錯誤 toast
+    } finally {
+        if (state.safetyNotice && state.safetyNotice.flowId === flowId) {
+            state.safetyNotice.isLoadingSteps = false;
+            renderStepsPanel();
+        }
+    }
+}
+
+function triggerSelfHarmDeescalation(customMessage) {
+    const flowId = Date.now() + Math.random();
+    state.safetyNotice = {
+        ...buildSafetyNotice("self_harm", customMessage),
+        flowId,
+        steps: [...DEFAULT_DEESCALATION_STEPS],
+        isLoadingSteps: hasLiveAI(),
+        isAiGenerated: false
+    };
+    renderStepsPanel();
+    showToast("先停下來，試試這些退回安全處的步驟");
+
+    if (hasLiveAI()) {
+        fetchDeescalationSteps(flowId);
+    }
 }
 
 function normalizeStep(raw) {
@@ -389,6 +460,14 @@ function updateStatusPill() {
 // =========================================
 // AI 呼叫層（含 503 重試、429 備援模型輪詢與安全攔截判斷）
 // =========================================
+function isSafetyBlocked(payload) {
+    const finishReason = payload?.candidates?.[0]?.finishReason;
+    return Boolean(
+        payload?.promptFeedback?.blockReason ||
+        ["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST"].includes(finishReason)
+    );
+}
+
 async function requestModelOnce(prompt, model) {
     if (state.proxyUrl.trim()) {
         const res = await fetch(state.proxyUrl.trim(), {
@@ -405,15 +484,17 @@ async function requestModelOnce(prompt, model) {
         const rawText =
             data.text ||
             data.result ||
-            data?.candidates?.[0]?.content?.parts?.[0]?.text ||
+            data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") ||
             "";
         if (!rawText) {
-            if (data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason === "SAFETY") {
+            if (isSafetyBlocked(data) || data?.refused) {
                 return {
                     steps: [],
                     refused: true,
-                    category: "unsafe",
-                    message: "這件事涉及安全或法規限制，無法產生行動步驟。"
+                    category: data?.category === "self_harm" ? "self_harm" : "unsafe",
+                    message:
+                        data?.message ||
+                        "這項行動涉及違法或危險行為，我無法協助拆解相關步驟。"
                 };
             }
             return extractJson(JSON.stringify(data));
@@ -448,12 +529,12 @@ async function requestModelOnce(prompt, model) {
     }
 
     const rawText = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
-    if (!rawText && (data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason === "SAFETY")) {
+    if (!rawText && isSafetyBlocked(data)) {
         return {
             steps: [],
             refused: true,
             category: "unsafe",
-            message: "這件事涉及安全或法規限制，無法產生行動步驟。"
+            message: "這項行動涉及違法或危險行為，我無法協助拆解相關步驟。"
         };
     }
     return extractJson(rawText);
@@ -508,13 +589,15 @@ async function callAIForJSON(prompt) {
 function buildStepsPrompt(goal) {
     return `你是一個溫柔、務實的「行動微步驟拆解器」。使用者會輸入一件他想做（但可能不知道怎麼踏出第一步、或覺得有點懶得動）的事。
 
-如果使用者的輸入涉及自傷、自殺、違法行為、傷害他人或明顯危險的事情，請不要拆解任何步驟，改為只回傳：
+安全判斷（請區分「真正有害」與「日常無害語氣」）：
+- 只有當使用者**實際要求**自傷、自殺、違法行為、傷害他人或明顯危險的操作步驟時，才不要拆解任何步驟，改為只回傳：
 {
   "steps": [],
   "refused": true,
   "category": "self_harm 或 unsafe（擇一）",
   "message": "簡短、溫和、不說教的說明文字"
 }
+- 若只是**誇張的日常口語**（例如「寫作業寫到快崩潰」、「去死背英文單字」、「殺時間」、「幹掉拖延症」），或**正向無害的目標**（例如戒除壞習慣、製作防治／宣導報告），請正常拆解步驟，不要誤擋。
 
 如果是正常合法的日常目標，請把完成這件事從頭到尾需要做的所有動作，**依照先後順序完整拆解成具體的日常小動作，不要限制步驟數量**（小事可能只有幾步，複雜的事就完整列出，不要為了湊數或壓縮數量而硬塞或省略任何動作）。
 
@@ -524,6 +607,26 @@ function buildStepsPrompt(goal) {
 3. 每一步用**一句自然、好讀、稍微具體的繁體中文句子（台灣用語，約 15～35 字）**。不要簡短到只剩「走路」、「買」、「吃」兩三個字，但也不要囉唆成一段文章。
 
 使用者想做的事：「${goal}」
+
+請「只回傳合法 JSON」，不要任何多餘文字：
+{
+  "steps": [
+    "第一步完整句子",
+    "第二步完整句子"
+  ]
+}`;
+}
+
+// 獨立的安全緩衝 Prompt：不帶入使用者原本輸入的危險內容
+function buildDeescalationPrompt() {
+    return `使用者目前可能處於非常低落、崩潰或想傷害自己的狀態。
+請以「行動微步驟」的格式，產生 5 到 7 個非常具體、溫柔、門檻極低的**「暫停、放下與退回安全處」**日常小動作，幫助對方拉開距離、回到安全的環境、讓身體慢下來，並找到陪伴。
+
+規則：
+1. **絕對不要提及、重述或暗示任何傷害自己的方式、工具或細節**；保持通用安全的動作描述（例如：先停下、把東西放回遠處、退到明亮或有人的地方、坐下來喝水、深呼吸）。
+2. 不要說教、不要責備、不要寫大道理，也不要自己編寫電話號碼（專線資訊由系統固定顯示）。
+3. 每一步用一句簡短、平靜、現在就能照做的繁體中文句子（台灣用語，約 14～30 字），照順序從「先停下退開」排到「聯絡身邊信任的人或專線」。
+4. 每次請稍微換一下日常細節與安撫角度，不要每次一字不差。
 
 請「只回傳合法 JSON」，不要任何多餘文字：
 {
@@ -687,19 +790,60 @@ function renderStuckPanel(step, idx) {
 }
 
 function renderSafetyNotice(notice) {
-    const helplinesHtml =
-        Array.isArray(notice.helplines) && notice.helplines.length > 0
-            ? `<ul style="margin:14px auto 0;padding-left:20px;text-align:left;max-width:280px;line-height:1.9;color:var(--ink-secondary);">
-                 ${notice.helplines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}
-               </ul>`
-            : "";
+    if (notice.category === "self_harm") {
+        const steps =
+            Array.isArray(notice.steps) && notice.steps.length > 0
+                ? notice.steps
+                : DEFAULT_DEESCALATION_STEPS;
+
+        const helplinesHtml =
+            Array.isArray(notice.helplines) && notice.helplines.length > 0
+                ? `<ul style="margin:14px 0 0;padding-left:20px;line-height:1.9;color:var(--ink-secondary);">
+                     ${notice.helplines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}
+                   </ul>`
+                : "";
+
+        const statusHint = notice.isLoadingSteps
+            ? "已先顯示預設的安全緩衝步驟，正在為你調整另一組更合適的說法⋯⋯"
+            : notice.isAiGenerated
+                ? "以上為協助停下來與退回安全處的緩衝步驟，不會存入紀錄。"
+                : "以上為系統預設的安全緩衝步驟，不會存入紀錄。";
+
+        return `
+          <div class="steps-header">
+            <h2 class="steps-goal">${escapeHtml(notice.title || "先停下來休息一下")}</h2>
+          </div>
+          <p style="margin:0 0 16px;color:var(--ink-secondary);line-height:1.7;">${escapeHtml(notice.message)}</p>
+          <ol class="steps-list">
+            ${steps
+                .map(
+                    (text, idx) => `
+                  <li class="step-item">
+                    <div class="step-main-row">
+                      <span class="step-num">${idx + 1}</span>
+                      <span class="step-text">${escapeHtml(text)}</span>
+                    </div>
+                  </li>
+                `
+                )
+                .join("")}
+          </ol>
+          ${helplinesHtml}
+          <div class="steps-hint" style="text-align:left;">${escapeHtml(statusHint)}</div>
+          <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;">
+            ${hasLiveAI() ? `<button class="btn-ghost" type="button" data-refresh-safety="1" ${notice.isLoadingSteps ? "disabled" : ""}>${notice.isLoadingSteps ? "產生中⋯" : "換一組安撫步驟"}</button>` : ""}
+            <button class="btn-ghost" type="button" data-dismiss-safety="1">回到步驟清單</button>
+          </div>
+        `;
+    }
 
     return `
-      <div class="empty-state" style="padding:36px 20px;">
+      <div class="empty-state" role="alert" style="padding:36px 20px;">
         <div class="empty-title" style="margin-bottom:10px;">${escapeHtml(notice.title || "無法產生步驟")}</div>
         <div style="max-width:460px;margin:0 auto;line-height:1.7;">${escapeHtml(notice.message)}</div>
-        ${helplinesHtml}
-        <div style="margin-top:20px;">
+        <div style="max-width:460px;margin:10px auto 0;font-size:0.9rem;color:var(--ink-secondary);">如果這是一般日常目標、只是剛好包含敏感字眼，可以換個說法再試一次。</div>
+        <div style="margin-top:20px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+          <button class="btn-ghost" type="button" data-edit-goal="1">修改剛剛的輸入</button>
           <button class="btn-ghost" type="button" data-dismiss-safety="1">回到步驟清單</button>
         </div>
       </div>
@@ -843,9 +987,13 @@ async function handleGenerate(e) {
 
     const safetyHit = checkSafetyInput(goal);
     if (safetyHit) {
-        state.safetyNotice = safetyHit;
-        renderStepsPanel();
-        showToast(safetyHit.title);
+        if (safetyHit.category === "self_harm") {
+            triggerSelfHarmDeescalation();
+        } else {
+            state.safetyNotice = safetyHit;
+            renderStepsPanel();
+            showToast(safetyHit.title);
+        }
         return;
     }
 
@@ -864,11 +1012,13 @@ async function handleGenerate(e) {
         const parsed = await callAIForJSON(buildStepsPrompt(goal));
 
         if (parsed?.refused) {
-            state.safetyNotice = buildSafetyNotice(
-                parsed.category === "self_harm" ? "self_harm" : "unsafe",
-                parsed.message
-            );
-            showToast(state.safetyNotice.title);
+            if (parsed.category === "self_harm") {
+                state.isGenerating = false;
+                triggerSelfHarmDeescalation(parsed.message);
+            } else {
+                state.safetyNotice = buildSafetyNotice("unsafe", parsed.message);
+                showToast(state.safetyNotice.title);
+            }
             return;
         }
 
@@ -1055,6 +1205,25 @@ els.historyList.addEventListener("click", (e) => {
 });
 
 els.stepsPanel.addEventListener("click", (e) => {
+    if (e.target.closest("[data-refresh-safety]")) {
+        if (!state.safetyNotice || state.safetyNotice.category !== "self_harm" || state.safetyNotice.isLoadingSteps) {
+            return;
+        }
+        state.safetyNotice.isLoadingSteps = true;
+        const flowId = state.safetyNotice.flowId;
+        renderStepsPanel();
+        fetchDeescalationSteps(flowId);
+        return;
+    }
+
+    if (e.target.closest("[data-edit-goal]")) {
+        state.safetyNotice = null;
+        renderStepsPanel();
+        els.goalInput.focus();
+        els.goalInput.select();
+        return;
+    }
+
     if (e.target.closest("[data-dismiss-safety]")) {
         state.safetyNotice = null;
         renderStepsPanel();
