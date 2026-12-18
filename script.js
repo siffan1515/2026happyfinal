@@ -12,7 +12,8 @@ const DEFAULT_CONFIG = {
 const FALLBACK_MODELS = [
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
-    "gemini-3.6-flash"
+    "gemini-3.6-flash",
+    "gemini-3.8-flash"
 ];
 
 const QUICK_REASONS = [
@@ -395,6 +396,7 @@ async function callAIForJSON(prompt) {
     const preferred = state.model.trim() || DEFAULT_CONFIG.model;
     const modelsToTry = [...new Set([preferred, ...FALLBACK_MODELS])];
     let lastError = null;
+    let saw429 = false;
 
     for (const model of modelsToTry) {
         for (let attempt = 0; attempt < 2; attempt++) {
@@ -413,11 +415,17 @@ async function callAIForJSON(prompt) {
                 }
 
                 if (status === 429) {
-                    throw new Error("呼叫太頻繁或超過暫時額度，請等十幾秒再試一次。");
+                    saw429 = true;
+                    await sleep(200 + Math.random() * 300);
+                    break;
                 }
                 throw err;
             }
         }
+    }
+
+    if (saw429) {
+        throw new Error("目前同時使用人數較多或額度暫時用滿，請等 15～30 秒再試一次。");
     }
 
     throw new Error(
@@ -433,11 +441,11 @@ async function callAIForJSON(prompt) {
 function buildStepsPrompt(goal) {
     return `你是一個溫柔、務實的「行動微步驟拆解器」。使用者會輸入一件他想做（但可能不知道怎麼踏出第一步、或覺得有點懶得動）的事。
 
-請把這件事拆解成 **6 到 10 個非常具體、依照順序的日常小動作**，幫助使用者照著做就動起來。
+請把完成這件事從頭到尾需要做的所有動作，**依照先後順序完整拆解成具體的日常小動作，不要限制步驟數量**（小事可能只有幾步，複雜的事就完整列出，不要為了湊數或壓縮數量而硬塞或省略任何動作）。
 
 規則：
-1. **絕對不要寫成專案規劃**，不要分階段、不要寫原因、不要寫時間估算、不要寫工具清單或避坑提醒。
-2. 要從**身體當下第一個最小動作**開始（例如：放下手機、站起來、走去拿東西）。
+1. **絕對不要寫成專案規劃**，不要分階段標題、不要寫原因、不要寫時間估算、不要寫工具清單或避坑提醒。
+2. 要從**身體當下第一個最小動作**開始（例如：放下手機、站起來、走去拿東西），一路列到**這件事真正完成並收尾**的最後一個動作，中間不要跳步驟，也不要用「依序完成剩下的部分」這種籠統句子帶過。
 3. 每一步用**一句自然、好讀、稍微具體的繁體中文句子（台灣用語，約 15～35 字）**。不要簡短到只剩「走路」、「買」、「吃」兩三個字，但也不要囉唆成一段文章。
 
 使用者想做的事：「${goal}」
@@ -467,30 +475,17 @@ function buildSplitStepPrompt(goal, stepText) {
 }`;
 }
 
-function buildRescuePrompt(goal, stepText, reason, previousOptions) {
-    const easierRule =
-        previousOptions && previousOptions.length > 0
-            ? `\n使用者剛剛看了以下建議，還是覺得做不到：\n${previousOptions.map((o) => `- ${o}`).join("\n")}\n請提供**門檻更低、更不費力、完全不同角度**的版本（可以允許跳過原本那一步或改成躺著也能做的替代方案）。`
-            : "";
+function buildSplitStepPrompt(goal, stepText) {
+    return `使用者正在做這件事：「${goal}」。
+目前想把這一步拆得更細：「${stepText}」。
 
-    return `你是一個溫柔、不說教的行動輔助助手。使用者正在試著完成：「${goal}」。
-但他目前做到這一步卡住了：「${stepText}」。
-卡住原因：「${reason}」。${easierRule}
-
-請給他 **3 到 4 個門檻更低、當下真的做得到的替代做法或更小動作**（繁體中文台灣用語）。
-
-規則：
-1. 不要講大道理、不要鼓勵廢話、不要責備或叫他「加油克服」。
-2. 直接給具體動作，每句約 12～32 字，好讀、照著做就能動。
-3. 順便給一個簡短標題（14 字內），總結這個替代方向。
+請把「這一步」完整拆解成連貫、幾乎不用動腦的小動作，**不要限制數量**，直到這一步確實完成為止（繁體中文台灣用語，每句約 12～28 字，不要太簡短、不要漏掉動作，也不要寫原因或大道理）。
 
 請「只回傳合法 JSON」：
 {
-  "label": "簡短標題（例如：不出門的替代做法）",
-  "options": [
-    "具體小動作或替代方案1",
-    "具體小動作或替代方案2",
-    "具體小動作或替代方案3"
+  "substeps": [
+    "小動作1",
+    "小動作2"
   ]
 }`;
 }
@@ -747,7 +742,7 @@ async function handleGenerate(e) {
     try {
         const parsed = await callAIForJSON(buildStepsPrompt(goal));
         const rawSteps = Array.isArray(parsed?.steps) ? parsed.steps : [];
-        const steps = rawSteps.map(normalizeStep).filter((s) => s.text).slice(0, 12);
+        const steps = rawSteps.map(normalizeStep).filter((s) => s.text);
 
         if (steps.length === 0) {
             throw new Error("沒有收到步驟內容，請換個說法再試一次。");
@@ -802,7 +797,6 @@ async function handleSplitStep(idx, forceRegenerate = false) {
         const list = (Array.isArray(parsed?.substeps) ? parsed.substeps : [])
             .map((s) => (typeof s === "string" ? s.trim() : String(s?.text || "").trim()))
             .filter(Boolean)
-            .slice(0, 5);
 
         if (list.length === 0) throw new Error("沒有收到細分步驟，請再試一次。");
 
@@ -821,7 +815,7 @@ async function handleSplitStep(idx, forceRegenerate = false) {
 async function handleGenerateRescue(idx, reason, isEasier) {
     const item = getActiveItem();
     const step = item?.steps?.[idx];
-    if (!step) return;
+    if (!step || step._loadingRescue) return;
 
     if (!hasLiveAI()) {
         openSettingsModal();
