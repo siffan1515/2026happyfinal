@@ -4,222 +4,106 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>StepCraft — 把任何「我想做」變成行動藍圖</title>
+    <title>行動步驟處理器</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700;900&display=swap"
         rel="stylesheet" />
     <link rel="stylesheet" href="style.css" />
 </head>
 
 <body>
-    <canvas id="confettiCanvas" aria-hidden="true"></canvas>
-
-    <!-- 頂部導覽列 -->
+    <!-- 頂部列：右側雲端狀態 + 深淺色切換 -->
     <header class="topbar">
-        <div class="container topbar-inner">
-            <a href="#" class="brand" id="homeLink">
-                <span class="brand-mark" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
-                        stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M4 18h5v-5h5V8h6" />
-                        <path d="M16 4l4 4-4 4" />
-                    </svg>
-                </span>
-                <span>StepCraft</span>
-                <span class="brand-sub">Action Blueprint</span>
-            </a>
+        <div class="topbar-inner">
+            <button class="status-pill" id="statusBtn" type="button">
+                <span class="status-dot" id="statusDot"></span>
+                <span id="statusText">雲端未連線</span>
+            </button>
 
-            <div class="topbar-actions">
-                <button class="status-pill" id="openSettingsBtn" type="button">
-                    <span class="status-dot" id="statusDot"></span>
-                    <span id="statusText">展示模式（點此設定）</span>
-                </button>
-
-                <button class="icon-btn" id="themeToggleBtn" type="button" title="切換深色／淺色模式" aria-label="切換深色／淺色模式">
-                    <svg id="themeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" />
-                    </svg>
-                </button>
-            </div>
+            <button class="icon-btn" id="themeToggleBtn" type="button" title="切換深淺色" aria-label="切換深淺色">
+                <svg id="themeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" />
+                </svg>
+            </button>
         </div>
     </header>
 
-    <!-- 主內容 -->
     <main class="container">
-        <!-- Hero 與目標輸入區 -->
-        <section class="hero" aria-label="目標輸入">
-            <div class="hero-eyebrow">
-                <span>✦</span>
-                <span>Gemini AI 拆解 × Firebase 共享藍圖</span>
-            </div>
-            <h1>把任何「<span class="highlight">我想做⋯⋯</span>」<br />變成照著做就能完成的藍圖</h1>
-            <p class="lead">
-                輸入一個目標，系統會整理清楚步驟、預估時間與避坑提醒，也能針對每一步繼續往下教，或發佈到共享牆給大家參考。
-            </p>
+        <!-- 置中標題與兩層式輸入框 -->
+        <section class="hero" aria-label="輸入想做的事">
+            <h1 class="page-title">行動步驟處理器</h1>
 
-            <div class="composer">
-                <textarea id="goalInput" placeholder="例如：我想在 3 週內從零做出一個結合 Gemini API 和 Firebase 的期末專題網頁並上架 Vercel⋯⋯"
-                    rows="2"></textarea>
+            <form class="input-box" id="goalForm">
+                <input id="goalInput" type="text" placeholder="輸入你想做的事" autocomplete="off" />
+                <button class="start-btn" id="startBtn" type="submit">start</button>
+            </form>
 
-                <div class="composer-toolbar">
-                    <div class="composer-options">
-                        <label class="select-chip">
-                            程度
-                            <select id="levelSelect">
-                                <option value="零基礎新手">零基礎新手</option>
-                                <option value="略懂基礎">略懂基礎</option>
-                                <option value="有經驗想優化">有經驗想優化</option>
-                            </select>
-                        </label>
-
-                        <label class="select-chip">
-                            每週時間
-                            <select id="timeSelect">
-                                <option value="1～3 小時（零碎時間）">1～3 小時</option>
-                                <option value="4～7 小時（穩定推進）" selected>4～7 小時</option>
-                                <option value="10 小時以上（衝刺）">10+ 小時</option>
-                            </select>
-                        </label>
-
-                        <label class="select-chip">
-                            領域
-                            <select id="categorySelect">
-                                <option value="自動判斷">自動判斷</option>
-                                <option value="程式／專題開發">程式／專題</option>
-                                <option value="技能學習">技能學習</option>
-                                <option value="生活規劃">生活規劃</option>
-                                <option value="創作／副業">創作／副業</option>
-                            </select>
-                        </label>
-                    </div>
-
-                    <button class="btn-primary" id="generateBtn" type="button">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 3l1.9 5.8L20 10.7l-6.1 1.9L12 18.5l-1.9-5.9L4 10.7l6.1-1.9L12 3z" />
-                        </svg>
-                        拆解成行動步驟
-                    </button>
-                </div>
-            </div>
-
-            <div class="sample-row">
-                <span class="sample-label">試試看：</span>
-                <button class="sample-chip" data-sample="0" type="button">用這學期學的技術完成並上架期末網頁</button>
-                <button class="sample-chip" data-sample="1" type="button">30 天學會用吉他自彈自唱第一首歌</button>
-                <button class="sample-chip" data-sample="2" type="button">開始記帳並存到人生第一個 10 萬元</button>
+            <div class="quick-try">
+                <span>試試看：</span>
+                <button class="quick-chip" type="button" data-sample="0">我想吃東西</button>
+                <button class="quick-chip" type="button" data-sample="1">我想去洗澡但一直躺著</button>
+                <button class="quick-chip" type="button" data-sample="2">我想整理亂掉的書桌</button>
             </div>
         </section>
 
-        <!-- 工作區（CSS Grid 雙欄） -->
-        <section class="workspace" aria-label="行動藍圖工作區">
-            <aside class="sidebar">
-                <div class="sidebar-tabs" role="tablist">
-                    <button class="tab-btn active" id="tabHistoryBtn" type="button" role="tab" aria-selected="true">
-                        我的紀錄 <span class="tab-badge" id="historyCount">0</span>
-                    </button>
-                    <button class="tab-btn" id="tabSharedBtn" type="button" role="tab" aria-selected="false">
-                        共享牆 <span class="tab-badge" id="sharedCount">0</span>
-                    </button>
+        <!-- 雙欄主區：左 my history / 右 步驟 -->
+        <section class="workspace" aria-label="步驟工作區">
+            <aside class="history-panel">
+                <div class="panel-head">
+                    <h2 class="panel-title">my history</h2>
+                    <span class="panel-count" id="historyCount">0</span>
                 </div>
-
-                <div class="sidebar-actions is-hidden" id="sharedToolbar">
-                    <span class="sidebar-meta-label">Firebase 即時同步</span>
-                    <button class="text-link-btn" id="refreshSharedBtn" type="button">↻ 重新整理</button>
-                </div>
-
                 <div class="history-list" id="historyList"></div>
-
-                <div class="sidebar-tip">
-                    個人打勾進度會保存在瀏覽器 <code>localStorage</code>；串接 Firebase Realtime Database 後，就能把藍圖發佈到「共享牆」讓所有人瀏覽與複製。
-                </div>
             </aside>
 
-            <div class="main-panel" id="mainPanel"></div>
+            <section class="steps-panel" id="stepsPanel" aria-label="行動步驟"></section>
         </section>
     </main>
 
-    <!-- AI 與雲端資料庫設定彈窗 -->
+    <!-- 雲端 / API 設定彈窗 -->
     <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
         <div class="modal">
             <div class="modal-head">
-                <h2 id="settingsTitle">AI 與 Firebase 連線設定</h2>
-                <button class="icon-btn" id="closeSettingsBtn" type="button" aria-label="關閉視窗">
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                <h2 id="settingsTitle">雲端連線設定</h2>
+                <button class="icon-btn" id="closeSettingsBtn" type="button" aria-label="關閉">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
                         stroke-linecap="round">
                         <path d="M18 6L6 18M6 6l12 12" />
                     </svg>
                 </button>
             </div>
 
-            <div class="security-note">
-                <strong>上架安全提醒：</strong>填在這裡的 Gemini API Key 只會存在你<strong>自己瀏覽器的 localStorage</strong>，不會寫死在公開的 GitHub
-                原始碼。若要讓所有訪客免填 Key 直接使用，請搭配 <code>api/roadmap.js</code> 並設定 Vercel 環境變數。
+            <p class="modal-note">
+                在自己電腦預覽時，請清空「後端代理網址」並貼上 Gemini API Key（只會存在你瀏覽器的 <code>localStorage</code>）。上架到 Vercel 後，則填入
+                <code>/api/roadmap</code> 並把金鑰放到 Vercel 環境變數。
+            </p>
+
+            <div class="field">
+                <label for="apiKeyInput">Gemini API Key（本機測試用）</label>
+                <input id="apiKeyInput" type="password" placeholder="貼上從 Google AI Studio 取得的新金鑰" autocomplete="off" />
             </div>
 
             <div class="field">
-                <label for="apiKeyInput">Gemini API Key（本機測試／個人用）</label>
-                <input id="apiKeyInput" type="password" placeholder="貼上從 Google AI Studio 取得的 API Key"
-                    autocomplete="off" />
-                <div class="field-hint">
-                    沒有填寫也能操作範例藍圖；如果已設定後端代理網址，會優先改走後端代理。
-                </div>
+                <label for="modelInput">模型名稱</label>
+                <input id="modelInput" type="text" placeholder="gemini-3.5-flash-lite" />
             </div>
 
             <div class="field">
-                <label for="modelInput">Gemini 模型名稱</label>
-                <input id="modelInput" type="text" placeholder="例如：gemini-2.5-flash" />
-                <div class="field-hint">
-                    若測試時提示模型不存在或停用，請至 Google AI Studio 確認目前可用的最新 Flash 模型名稱。
-                </div>
+                <label for="proxyUrlInput">後端代理網址（Vercel 上架用，本機請留空）</label>
+                <input id="proxyUrlInput" type="text" placeholder="/api/roadmap" />
             </div>
 
-            <div class="field">
-                <label for="proxyUrlInput">後端代理網址（選填，Vercel 上架推薦）</label>
-                <input id="proxyUrlInput" type="text" placeholder="/api/roadmap 或 https://你的網域/api/roadmap" />
-                <div class="field-hint">
-                    部署 <code>api/roadmap.js</code> 到 Vercel 後，填入 <code>/api/roadmap</code> 即可免暴露 Key 讓全班直接用。
-                </div>
-            </div>
-
-            <div class="modal-divider"></div>
-
-            <div class="field">
-                <label for="firebaseUrlInput">Firebase Realtime Database 網址（選填，共享牆用）</label>
-                <input id="firebaseUrlInput" type="url"
-                    placeholder="https://你的專案-default-rtdb.asia-southeast1.firebasedatabase.app" />
-                <div class="field-hint">
-                    貼上資料庫根網址即可（結尾不用加斜線或 <code>.json</code>），程式會透過 REST API 自動讀寫 <code>/roadmaps.json</code> 節點。
-                </div>
-            </div>
-
-            <div id="testResult" class="field-hint test-result"></div>
+            <div class="test-result" id="testResult"></div>
 
             <div class="modal-footer">
                 <div class="modal-footer-left">
-                    <button class="btn-ghost" id="testApiBtn" type="button">測試 AI 連線</button>
-                    <button class="btn-ghost btn-danger-ghost" id="clearKeyBtn" type="button">清除設定</button>
+                    <button class="btn-ghost" id="testApiBtn" type="button">測試連線</button>
+                    <button class="btn-ghost btn-danger-ghost" id="clearSettingsBtn" type="button">清除設定</button>
                 </div>
-                <button class="btn-primary" id="saveSettingsBtn" type="button">儲存設定</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- 刪除確認彈窗 -->
-    <div class="modal-backdrop" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
-        <div class="modal modal-sm">
-            <div class="modal-head">
-                <h2 id="confirmTitle">確定刪除這份藍圖？</h2>
-            </div>
-            <p class="modal-desc">
-                刪除後將從本機紀錄移除，這個動作無法復原。（若已發佈至 Firebase 共享牆，共享版本不會受影響。）
-            </p>
-            <div class="modal-actions-end">
-                <button class="btn-ghost" id="cancelDeleteBtn" type="button">取消</button>
-                <button class="btn-primary btn-danger-solid" id="confirmDeleteBtn" type="button">確定刪除</button>
+                <button class="btn-solid" id="saveSettingsBtn" type="button">儲存</button>
             </div>
         </div>
     </div>
