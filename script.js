@@ -1,6 +1,6 @@
 /* ============================================================
    行動步驟處理器 — 核心邏輯（script.js）
-   把事情拆成日常微步驟，並針對「做不到」的那一步即時給更簡單的替代方案
+   保留「拆細（動作拆解）」與「做不到（換更簡單做法）」，不含打勾進度條
    ============================================================ */
 
 const DEFAULT_CONFIG = {
@@ -28,7 +28,10 @@ const STORAGE_KEYS = {
     theme: "microstep_theme_v1"
 };
 
-// 內建範例（demo-eat 第 4 步預先示範「做不到」後的替代方案）
+const ICON_SPLIT = `<svg class="btn-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12"/><path d="M6 9h10"/><path d="M6 15h6"/><path d="m14 7 2 2-2 2"/></svg>`;
+const ICON_STUCK = `<svg class="btn-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5"/><path d="M12 16.5h.01"/></svg>`;
+
+// 內建範例（預先展示第 1 步「拆細」與第 4 步「做不到」的兩種互動）
 const DEMO_ITEMS = [
     {
         id: "demo-eat",
@@ -36,14 +39,26 @@ const DEMO_ITEMS = [
         goal: "我想吃東西",
         createdAt: "範例",
         steps: [
-            { text: "先把手機螢幕按暗，反扣放在旁邊，讓眼睛稍微離開畫面。", stuck: false, stuckReason: "", rescue: null },
-            { text: "雙手撐一下椅子或床沿，慢慢站起來伸個懶腰。", stuck: false, stuckReason: "", rescue: null },
-            { text: "確認手機、錢包和鑰匙有帶齊，順便穿上鞋或拖鞋。", stuck: false, stuckReason: "", rescue: null },
+            {
+                text: "先把手機螢幕按暗，反扣放在旁邊，讓眼睛稍微離開畫面。",
+                substeps: [
+                    "按一下手機側邊的電源鍵把螢幕關掉。",
+                    "把手機放到伸手要稍微前傾才拿得到的桌角。",
+                    "深吸一口氣再慢慢吐掉，感受一下現在有多餓。"
+                ],
+                _openSub: true,
+                stuck: false,
+                stuckReason: "",
+                rescue: null
+            },
+            { text: "雙手撐一下椅子或床沿，慢慢站起來伸個懶腰。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "確認手機、錢包和鑰匙有帶齊，順便穿上鞋或拖鞋。", substeps: [], stuck: false, stuckReason: "", rescue: null },
             {
                 text: "打開門走出去，沿著平時熟悉的路慢慢往最近的超商或小吃店走。",
+                substeps: [],
                 stuck: true,
                 stuckReason: "沒力氣／懶得動",
-                _openStuckPanel: true,
+                _openStuckPanel: false,
                 rescue: {
                     label: "不出門也能先墊胃的更簡單做法",
                     options: [
@@ -53,10 +68,10 @@ const DEMO_ITEMS = [
                     ]
                 }
             },
-            { text: "走進店裡看一圈架上或菜單，不要想太久，挑一個你現在看了想吃的。", stuck: false, stuckReason: "", rescue: null },
-            { text: "拿著東西去櫃檯結帳，拿到餐點後跟店員點個頭說聲謝謝。", stuck: false, stuckReason: "", rescue: null },
-            { text: "找個舒服的位子坐下（或提回家放桌上），把包裝和餐具拆開擺好。", stuck: false, stuckReason: "", rescue: null },
-            { text: "先專心把這頓飯一口一口吃完，邊吃邊喝幾口水或飲料。", stuck: false, stuckReason: "", rescue: null }
+            { text: "走進店裡看一圈架上或菜單，不要想太久，挑一個你現在看了想吃的。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "拿著東西去櫃檯結帳，拿到餐點後跟店員點個頭說聲謝謝。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "找個舒服的位子坐下（或提回家放桌上），把包裝和餐具拆開擺好。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "先專心把這頓飯一口一口吃完，邊吃邊喝幾口水或飲料。", substeps: [], stuck: false, stuckReason: "", rescue: null }
         ]
     },
     {
@@ -65,14 +80,14 @@ const DEMO_ITEMS = [
         goal: "我想去洗澡但一直躺著",
         createdAt: "範例",
         steps: [
-            { text: "先把滑到一半的影片按暫停，手機放到床尾以外的地方。", stuck: false, stuckReason: "", rescue: null },
-            { text: "先不要想洗澡，只要把被子掀開坐起來，雙腳踩到地板就好。", stuck: false, stuckReason: "", rescue: null },
-            { text: "站起來走到衣櫃或晾衣架前，抓出等一下要換的內衣褲和衣服。", stuck: false, stuckReason: "", rescue: null },
-            { text: "把換洗衣物和乾淨毛巾抱到浴室門外的架子上放好。", stuck: false, stuckReason: "", rescue: null },
-            { text: "走進浴室把熱水打開，用手試試水溫調到舒服的熱度。", stuck: false, stuckReason: "", rescue: null },
-            { text: "把身上的衣服脫下來丟進洗衣籃，先讓熱水沖過肩膀十秒鐘。", stuck: false, stuckReason: "", rescue: null },
-            { text: "依平常順手的順序把身體和頭髮洗乾淨，沖掉泡沫後關水。", stuck: false, stuckReason: "", rescue: null },
-            { text: "拿起毛巾把身體擦乾、換上乾淨衣服，再慢慢走回房間吹頭髮。", stuck: false, stuckReason: "", rescue: null }
+            { text: "先把滑到一半的影片按暫停，手機放到床尾以外的地方。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "先不要想洗澡，只要把被子掀開坐起來，雙腳踩到地板就好。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "站起來走到衣櫃或晾衣架前，抓出等一下要換的內衣褲和衣服。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "把換洗衣物和乾淨毛巾抱到浴室門外的架子上放好。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "走進浴室把熱水打開，用手試試水溫調到舒服的熱度。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "把身上的衣服脫下來丟進洗衣籃，先讓熱水沖過肩膀十秒鐘。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "依平常順手的順序把身體和頭髮洗乾淨，沖掉泡沫後關水。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "拿起毛巾把身體擦乾、換上乾淨衣服，再慢慢走回房間吹頭髮。", substeps: [], stuck: false, stuckReason: "", rescue: null }
         ]
     },
     {
@@ -81,13 +96,13 @@ const DEMO_ITEMS = [
         goal: "我想整理亂掉的書桌",
         createdAt: "範例",
         steps: [
-            { text: "先拿一個空塑膠袋放在腳邊，準備用來裝所有垃圾。", stuck: false, stuckReason: "", rescue: null },
-            { text: "掃視桌面，只挑「一看就是垃圾」的東西（衛生紙、飲料杯、廢紙）丟進袋子。", stuck: false, stuckReason: "", rescue: null },
-            { text: "把不屬於書桌的東西（水壺、碗盤、衣服、充電器）先移到旁邊床鋪或餐桌。", stuck: false, stuckReason: "", rescue: null },
-            { text: "把留下的書本和筆記本疊齊，推到桌子的同一側靠牆放好。", stuck: false, stuckReason: "", rescue: null },
-            { text: "拿出一張濕紙巾或抹布，把空出來的桌面擦過一遍。", stuck: false, stuckReason: "", rescue: null },
-            { text: "把筆筒、滑鼠和常用小物照你順手的位置放回桌面。", stuck: false, stuckReason: "", rescue: null },
-            { text: "最後順手把腳邊那袋垃圾綁起來，丟到垃圾桶就完成了。", stuck: false, stuckReason: "", rescue: null }
+            { text: "先拿一個空塑膠袋放在腳邊，準備用來裝所有垃圾。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "掃視桌面，只挑「一看就是垃圾」的東西（衛生紙、飲料杯、廢紙）丟進袋子。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "把不屬於書桌的東西（水壺、碗盤、衣服、充電器）先移到旁邊床鋪或餐桌。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "把留下的書本和筆記本疊齊，推到桌子的同一側靠牆放好。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "拿出一張濕紙巾或抹布，把空出來的桌面擦過一遍。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "把筆筒、滑鼠和常用小物照你順手的位置放回桌面。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "最後順手把腳邊那袋垃圾綁起來，丟到垃圾桶就完成了。", substeps: [], stuck: false, stuckReason: "", rescue: null }
         ]
     }
 ];
@@ -126,7 +141,7 @@ const els = {
 };
 
 // =========================================
-// 工具函式與資料正規化（相容舊版紀錄）
+// 工具函式與資料正規化（相容所有舊紀錄）
 // =========================================
 function escapeHtml(str) {
     return String(str ?? "")
@@ -173,6 +188,12 @@ function formatToday() {
 
 function normalizeStep(raw) {
     const text = typeof raw === "string" ? raw.trim() : String(raw?.text || "").trim();
+
+    // 相容舊版 substeps（可能是字串陣列，也可能是 { text, done } 物件陣列）
+    const substeps = (Array.isArray(raw?.substeps) ? raw.substeps : [])
+        .map((sub) => (typeof sub === "string" ? sub.trim() : String(sub?.text || "").trim()))
+        .filter(Boolean);
+
     const rescue =
         raw?.rescue && Array.isArray(raw.rescue.options) && raw.rescue.options.length > 0
             ? {
@@ -183,9 +204,12 @@ function normalizeStep(raw) {
 
     return {
         text,
+        substeps,
         stuck: Boolean(raw?.stuck && (rescue || raw?.stuckReason)),
         stuckReason: String(raw?.stuckReason || "").trim(),
         rescue,
+        _openSub: Boolean(raw?._openSub && substeps.length > 0),
+        _loadingSub: false,
         _openStuckPanel: Boolean(raw?._openStuckPanel),
         _changingReason: false,
         _loadingRescue: false
@@ -279,6 +303,7 @@ function saveHistory() {
             createdAt: item.createdAt,
             steps: item.steps.map((s) => ({
                 text: s.text,
+                substeps: Array.isArray(s.substeps) ? s.substeps : [],
                 stuck: Boolean(s.stuck),
                 stuckReason: s.stuckReason || "",
                 rescue: s.rescue || null
@@ -426,6 +451,22 @@ function buildStepsPrompt(goal) {
 }`;
 }
 
+function buildSplitStepPrompt(goal, stepText) {
+    return `使用者正在做這件事：「${goal}」。
+目前想把這一步拆得更細：「${stepText}」。
+
+請把「這一步」拆成 **3 到 4 個更容易做到、幾乎不用動腦的連貫小動作**（繁體中文台灣用語，每句約 12～28 字，不要太簡短也不要寫原因或大道理）。
+
+請「只回傳合法 JSON」：
+{
+  "substeps": [
+    "小動作1",
+    "小動作2",
+    "小動作3"
+  ]
+}`;
+}
+
 function buildRescuePrompt(goal, stepText, reason, previousOptions) {
     const easierRule =
         previousOptions && previousOptions.length > 0
@@ -485,6 +526,33 @@ function renderHistory() {
         .join("");
 }
 
+function renderSubstepsBox(step, idx) {
+    if (!step._openSub || !step.substeps.length) return "";
+
+    return `
+    <div class="substeps-box">
+      <div class="substeps-head">
+        <span class="substeps-title">細分動作（共 ${step.substeps.length} 個小步驟）</span>
+        <button class="text-action" type="button" data-resplit-step="${idx}" ${step._loadingSub ? "disabled" : ""}>
+          ${step._loadingSub ? "重拆中⋯" : "↻ 重新拆細"}
+        </button>
+      </div>
+      <ol class="substeps-list">
+        ${step.substeps
+            .map(
+                (sub, sIdx) => `
+              <li class="substeps-item">
+                <span class="substep-idx">${idx + 1}.${sIdx + 1}</span>
+                <span class="substep-text">${escapeHtml(sub)}</span>
+              </li>
+            `
+            )
+            .join("")}
+      </ol>
+    </div>
+  `;
+}
+
 function renderStuckPanel(step, idx) {
     if (!step._openStuckPanel) return "";
 
@@ -531,7 +599,7 @@ function renderStuckPanel(step, idx) {
       </div>
 
       <form class="reason-form" data-custom-form="${idx}">
-        <input class="reason-input" type="text" placeholder="或寫一下卡在哪（例如：外面下雨不想出門）" autocomplete="off" />
+        <input class="reason-input" type="text" placeholder="寫一下卡在哪（例如：外面下雨）" autocomplete="off" />
         <button class="reason-submit" type="submit">幫我想辦法</button>
       </form>
     </div>
@@ -553,7 +621,7 @@ function renderStepsPanel() {
     if (!item) {
         els.stepsPanel.innerHTML = `
       <div class="empty-state">
-        <div style="font-size:2rem;">步驟</div>
+        <div class="empty-title">步驟</div>
         <div>在上方輸入一件你想做的事，按下 <strong>start</strong> 就開始。</div>
       </div>
     `;
@@ -573,30 +641,59 @@ function renderStepsPanel() {
 
     const listHtml = item.steps
         .map((step, idx) => {
-            const btnText = step._openStuckPanel
+            const hasSub = step.substeps.length > 0;
+            const splitLabel = step._loadingSub
+                ? "拆解中⋯"
+                : step._openSub
+                    ? "收起細步"
+                    : hasSub
+                        ? "看細步"
+                        : "拆細";
+
+            const splitClass = [
+                "pill-btn pill-split",
+                step._openSub ? "is-open" : hasSub ? "is-active" : ""
+            ]
+                .filter(Boolean)
+                .join(" ");
+
+            const stuckLabel = step._openStuckPanel
                 ? "收起"
                 : step.rescue
-                    ? "看替代做法"
+                    ? "看替代"
                     : "做不到";
 
-            const btnClass = step._openStuckPanel
-                ? "stuck-btn is-open"
-                : step.stuck
-                    ? "stuck-btn is-active"
-                    : "stuck-btn";
+            const stuckClass = [
+                "pill-btn pill-stuck",
+                step._openStuckPanel ? "is-open" : step.stuck ? "is-active" : ""
+            ]
+                .filter(Boolean)
+                .join(" ");
 
             return `
         <li class="step-item ${step.stuck ? "is-stuck" : ""}">
           <div class="step-main-row">
             <span class="step-num">${idx + 1}</span>
-            <span class="step-text" data-toggle-panel="${idx}">${escapeHtml(step.text)}</span>
-            <button
-              class="${btnClass}"
-              type="button"
-              data-toggle-panel="${idx}"
-              aria-expanded="${step._openStuckPanel ? "true" : "false"}"
-            >${btnText}</button>
+            <span class="step-text">${escapeHtml(step.text)}</span>
+
+            <div class="step-actions">
+              <button
+                class="${splitClass}"
+                type="button"
+                data-split-step="${idx}"
+                aria-expanded="${step._openSub ? "true" : "false"}"
+                ${step._loadingSub ? "disabled" : ""}
+              >${ICON_SPLIT}<span>${splitLabel}</span></button>
+
+              <button
+                class="${stuckClass}"
+                type="button"
+                data-toggle-stuck="${idx}"
+                aria-expanded="${step._openStuckPanel ? "true" : "false"}"
+              >${ICON_STUCK}<span>${stuckLabel}</span></button>
+            </div>
           </div>
+          ${renderSubstepsBox(step, idx)}
           ${renderStuckPanel(step, idx)}
         </li>
       `;
@@ -615,7 +712,7 @@ function renderStepsPanel() {
     </div>
 
     <ol class="steps-list">${listHtml}</ol>
-    <div class="steps-hint">不用每一步都勉強自己；哪一步卡住就點右邊「做不到」，讓 AI 換個更簡單的。</div>
+    <div class="steps-hint">想看更細的動作就按「拆細」；真的卡住就按「做不到」，讓 AI 幫你降低難度。</div>
   `;
 }
 
@@ -668,7 +765,7 @@ async function handleGenerate(e) {
         state.activeId = newItem.id;
         saveHistory();
         els.goalInput.value = "";
-        showToast("拆好了！卡在哪一步就點「做不到」");
+        showToast("拆好了！可以繼續「拆細」或標記「做不到」");
     } catch (err) {
         console.error(err);
         showToast(err.message || "拆解失敗，請檢查雲端連線設定");
@@ -676,6 +773,48 @@ async function handleGenerate(e) {
         state.isGenerating = false;
         els.startBtn.disabled = false;
         renderAll();
+    }
+}
+
+async function handleSplitStep(idx, forceRegenerate = false) {
+    const item = getActiveItem();
+    const step = item?.steps?.[idx];
+    if (!step || step._loadingSub) return;
+
+    // 已經拆細過且不是按「重新拆細」時，直接切換展開／收起
+    if (!forceRegenerate && step.substeps.length > 0) {
+        step._openSub = !step._openSub;
+        renderStepsPanel();
+        return;
+    }
+
+    if (!hasLiveAI()) {
+        openSettingsModal();
+        showToast("接上雲端 AI 後，任何一步都能再拆更細！");
+        return;
+    }
+
+    step._loadingSub = true;
+    renderStepsPanel();
+
+    try {
+        const parsed = await callAIForJSON(buildSplitStepPrompt(item.goal, step.text));
+        const list = (Array.isArray(parsed?.substeps) ? parsed.substeps : [])
+            .map((s) => (typeof s === "string" ? s.trim() : String(s?.text || "").trim()))
+            .filter(Boolean)
+            .slice(0, 5);
+
+        if (list.length === 0) throw new Error("沒有收到細分步驟，請再試一次。");
+
+        step.substeps = list;
+        step._openSub = true;
+        saveHistory();
+    } catch (err) {
+        console.error(err);
+        showToast(err.message || "拆細失敗");
+    } finally {
+        step._loadingSub = false;
+        renderStepsPanel();
     }
 }
 
@@ -793,6 +932,18 @@ els.stepsPanel.addEventListener("click", (e) => {
         return;
     }
 
+    const splitBtn = e.target.closest("[data-split-step]");
+    if (splitBtn) {
+        handleSplitStep(Number(splitBtn.dataset.splitStep), false);
+        return;
+    }
+
+    const resplitBtn = e.target.closest("[data-resplit-step]");
+    if (resplitBtn) {
+        handleSplitStep(Number(resplitBtn.dataset.resplitStep), true);
+        return;
+    }
+
     if (e.target.closest("[data-clear-all-stuck]")) {
         const item = getActiveItem();
         if (!item) return;
@@ -851,9 +1002,9 @@ els.stepsPanel.addEventListener("click", (e) => {
         return;
     }
 
-    const toggle = e.target.closest("[data-toggle-panel]");
-    if (toggle) {
-        const step = getActiveItem()?.steps?.[Number(toggle.dataset.togglePanel)];
+    const toggleStuck = e.target.closest("[data-toggle-stuck]");
+    if (toggleStuck) {
+        const step = getActiveItem()?.steps?.[Number(toggleStuck.dataset.toggleStuck)];
         if (!step) return;
         step._openStuckPanel = !step._openStuckPanel;
         step._changingReason = false;
