@@ -5,6 +5,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>行動步驟處理器</title>
+    <link rel="icon" href="data:," />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -101,4 +102,16 @@
             <div class="modal-footer">
                 <div class="modal-footer-left">
                     <button class="btn-ghost" id="testApiBtn" type="button">測試連線</button>
-                    <button class="btn-ghost btn-danger-ghost" id="
+                    <button class="btn-ghost btn-danger-ghost" id="clearSettingsBtn" type="button">清除設定</button>
+                </div>
+                <button class="btn-solid" id="saveSettingsBtn" type="button">儲存</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="script.js?v=3"></script>
+</body>
+
+</html>
