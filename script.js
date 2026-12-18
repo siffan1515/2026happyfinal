@@ -32,6 +32,15 @@ const STORAGE_KEYS = {
 const ICON_SPLIT = `<svg class="btn-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12"/><path d="M6 9h10"/><path d="M6 15h6"/><path d="m14 7 2 2-2 2"/></svg>`;
 const ICON_STUCK = `<svg class="btn-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5"/><path d="M12 16.5h.01"/></svg>`;
 
+const SELF_HARM_REGEX = /(自殺|自殘|割腕|輕生|結束生命|不想活了|不想活下去|活不下去|想跳樓|跳樓|去死|^我?很?想死$)/;
+const UNSAFE_REGEX = /(吸毒|嗑藥|製毒|販毒|買毒品|用毒品|怎麼殺人|想殺人|傷害別人|放火燒|製作炸彈|偷東西|搶劫)/;
+
+const HELPLINES_TW = [
+    "衛生福利部安心專線：1925",
+    "生命線協談專線：1995",
+    "張老師專線：1980"
+];
+
 // 內建範例（預先展示第 1 步「拆細」與第 4 步「做不到」的兩種互動）
 const DEMO_ITEMS = [
     {
@@ -41,11 +50,11 @@ const DEMO_ITEMS = [
         createdAt: "範例",
         steps: [
             {
-                text: "先把手機螢幕按暗，反扣放在旁邊，讓眼睛稍微離開畫面。",
+                text: "先感受一下現在有多餓、大概想吃鹹的還是甜的，心裡抓個方向就好。",
                 substeps: [
-                    "按一下手機側邊的電源鍵把螢幕關掉。",
-                    "把手機放到伸手要稍微前傾才拿得到的桌角。",
-                    "深吸一口氣再慢慢吐掉，感受一下現在有多餓。"
+                    "深吸一口氣再慢慢吐掉，留意肚子現在是不是空空的。",
+                    "快速想一下「熱食便當、湯麵」還是「簡單麵包、零食」比較順眼。",
+                    "不用想到完美答案，先有個大概方向就準備起身。"
                 ],
                 _openSub: true,
                 stuck: false,
@@ -81,8 +90,8 @@ const DEMO_ITEMS = [
         goal: "我想去洗澡但一直躺著",
         createdAt: "範例",
         steps: [
-            { text: "先把滑到一半的影片按暫停，手機放到床尾以外的地方。", substeps: [], stuck: false, stuckReason: "", rescue: null },
-            { text: "先不要想洗澡，只要把被子掀開坐起來，雙腳踩到地板就好。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "先不要想洗澡這整件事，只要把雙腳伸直、輕輕動一下腳踝就好。", substeps: [], stuck: false, stuckReason: "", rescue: null },
+            { text: "慢慢把被子掀開坐起來，讓雙腳踩到地板。", substeps: [], stuck: false, stuckReason: "", rescue: null },
             { text: "站起來走到衣櫃或晾衣架前，抓出等一下要換的內衣褲和衣服。", substeps: [], stuck: false, stuckReason: "", rescue: null },
             { text: "把換洗衣物和乾淨毛巾抱到浴室門外的架子上放好。", substeps: [], stuck: false, stuckReason: "", rescue: null },
             { text: "走進浴室把熱水打開，用手試試水溫調到舒服的熱度。", substeps: [], stuck: false, stuckReason: "", rescue: null },
@@ -114,7 +123,8 @@ const state = {
     proxyUrl: DEFAULT_CONFIG.proxyUrl,
     history: [],
     activeId: null,
-    isGenerating: false
+    isGenerating: false,
+    safetyNotice: null
 };
 
 const els = {
@@ -142,7 +152,7 @@ const els = {
 };
 
 // =========================================
-// 工具函式與資料正規化（相容所有舊紀錄）
+// 工具函式、安全檢查與資料正規化（相容所有舊紀錄）
 // =========================================
 function escapeHtml(str) {
     return String(str ?? "")
@@ -185,6 +195,44 @@ function getStuckCount(item) {
 function formatToday() {
     const d = new Date();
     return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+function buildSafetyNotice(category, customMessage) {
+    if (category === "self_harm") {
+        return {
+            category: "self_harm",
+            title: "這件事我沒辦法幫忙拆解步驟",
+            message:
+                customMessage ||
+                "如果你現在覺得很累或很不好受，可以先停下來休息，不必一個人硬撐。台灣有 24 小時免費且保密的專線可以隨時陪你聊聊：",
+            helplines: HELPLINES_TW
+        };
+    }
+
+    return {
+        category: "unsafe",
+        title: "這件事涉及安全或法規限制",
+        message:
+            customMessage ||
+            "系統無法為違法或具有危險性的行為產生行動步驟，請改輸入其他日常想完成的事情。",
+        helplines: []
+    };
+}
+
+function checkSafetyInput(goal) {
+    const normalized = String(goal || "")
+        .replace(/\s+/g, "")
+        .replace(/[。！？.!?…～~]+$/g, "");
+
+    if (SELF_HARM_REGEX.test(normalized)) {
+        return buildSafetyNotice("self_harm");
+    }
+
+    if (UNSAFE_REGEX.test(normalized)) {
+        return buildSafetyNotice("unsafe");
+    }
+
+    return null;
 }
 
 function normalizeStep(raw) {
@@ -339,7 +387,7 @@ function updateStatusPill() {
 }
 
 // =========================================
-// AI 呼叫層（含 503 自動重試＋備援模型）
+// AI 呼叫層（含 503 重試、429 備援模型輪詢與安全攔截判斷）
 // =========================================
 async function requestModelOnce(prompt, model) {
     if (state.proxyUrl.trim()) {
@@ -354,12 +402,23 @@ async function requestModelOnce(prompt, model) {
             err.status = res.status;
             throw err;
         }
-        const text =
+        const rawText =
             data.text ||
             data.result ||
             data?.candidates?.[0]?.content?.parts?.[0]?.text ||
-            JSON.stringify(data);
-        return extractJson(text);
+            "";
+        if (!rawText) {
+            if (data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason === "SAFETY") {
+                return {
+                    steps: [],
+                    refused: true,
+                    category: "unsafe",
+                    message: "這件事涉及安全或法規限制，無法產生行動步驟。"
+                };
+            }
+            return extractJson(JSON.stringify(data));
+        }
+        return extractJson(rawText);
     }
 
     if (!state.apiKey.trim()) {
@@ -389,6 +448,14 @@ async function requestModelOnce(prompt, model) {
     }
 
     const rawText = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
+    if (!rawText && (data?.promptFeedback?.blockReason || data?.candidates?.[0]?.finishReason === "SAFETY")) {
+        return {
+            steps: [],
+            refused: true,
+            category: "unsafe",
+            message: "這件事涉及安全或法規限制，無法產生行動步驟。"
+        };
+    }
     return extractJson(rawText);
 }
 
@@ -441,11 +508,19 @@ async function callAIForJSON(prompt) {
 function buildStepsPrompt(goal) {
     return `你是一個溫柔、務實的「行動微步驟拆解器」。使用者會輸入一件他想做（但可能不知道怎麼踏出第一步、或覺得有點懶得動）的事。
 
-請把完成這件事從頭到尾需要做的所有動作，**依照先後順序完整拆解成具體的日常小動作，不要限制步驟數量**（小事可能只有幾步，複雜的事就完整列出，不要為了湊數或壓縮數量而硬塞或省略任何動作）。
+如果使用者的輸入涉及自傷、自殺、違法行為、傷害他人或明顯危險的事情，請不要拆解任何步驟，改為只回傳：
+{
+  "steps": [],
+  "refused": true,
+  "category": "self_harm 或 unsafe（擇一）",
+  "message": "簡短、溫和、不說教的說明文字"
+}
+
+如果是正常合法的日常目標，請把完成這件事從頭到尾需要做的所有動作，**依照先後順序完整拆解成具體的日常小動作，不要限制步驟數量**（小事可能只有幾步，複雜的事就完整列出，不要為了湊數或壓縮數量而硬塞或省略任何動作）。
 
 規則：
 1. **絕對不要寫成專案規劃**，不要分階段標題、不要寫原因、不要寫時間估算、不要寫工具清單或避坑提醒。
-2. 要從**身體當下第一個最小動作**開始（例如：放下手機、站起來、走去拿東西），一路列到**這件事真正完成並收尾**的最後一個動作，中間不要跳步驟，也不要用「依序完成剩下的部分」這種籠統句子帶過。
+2. **禁止把「放下手機」、「關掉螢幕」、「反扣手機」、「離開手機畫面」當成第一步或例行開場動作**，也不要預設使用者正在滑手機。直接從與「這件事本身」最相關的第一個身體小動作開始（例如：站起來、深呼吸、打開抽屜、走到桌邊、開啟目標頁面），一路列到**這件事真正完成並收尾**的最後一個動作，中間不要跳步驟，也不要用「依序完成剩下的部分」這種籠統句子帶過。
 3. 每一步用**一句自然、好讀、稍微具體的繁體中文句子（台灣用語，約 15～35 字）**。不要簡短到只剩「走路」、「買」、「吃」兩三個字，但也不要囉唆成一段文章。
 
 使用者想做的事：「${goal}」
@@ -463,29 +538,39 @@ function buildSplitStepPrompt(goal, stepText) {
     return `使用者正在做這件事：「${goal}」。
 目前想把這一步拆得更細：「${stepText}」。
 
-請把「這一步」拆成 **3 到 4 個更容易做到、幾乎不用動腦的連貫小動作**（繁體中文台灣用語，每句約 12～28 字，不要太簡短也不要寫原因或大道理）。
-
-請「只回傳合法 JSON」：
-{
-  "substeps": [
-    "小動作1",
-    "小動作2",
-    "小動作3"
-  ]
-}`;
-}
-
-function buildSplitStepPrompt(goal, stepText) {
-    return `使用者正在做這件事：「${goal}」。
-目前想把這一步拆得更細：「${stepText}」。
-
-請把「這一步」完整拆解成連貫、幾乎不用動腦的小動作，**不要限制數量**，直到這一步確實完成為止（繁體中文台灣用語，每句約 12～28 字，不要太簡短、不要漏掉動作，也不要寫原因或大道理）。
+請把「這一步」完整拆解成連貫、幾乎不用動腦的小動作，**不要限制數量**，直到這一步確實完成為止（繁體中文台灣用語，每句約 12～28 字，不要太簡短、不要漏掉動作、不要硬加「放下手機」這類無關開場，也不要寫原因或大道理）。
 
 請「只回傳合法 JSON」：
 {
   "substeps": [
     "小動作1",
     "小動作2"
+  ]
+}`;
+}
+
+function buildRescuePrompt(goal, stepText, reason, previousOptions = null) {
+    const hasPrev = Array.isArray(previousOptions) && previousOptions.length > 0;
+    const prevBlock = hasPrev
+        ? `\n使用者覺得上一輪的替代做法還是做不到，上一輪的做法有：\n${previousOptions.map((o, i) => `${i + 1}. ${o}`).join("\n")}\n請提供比上一輪「明顯更輕鬆、門檻更低、幾乎零阻力」的新做法，不要重複一樣的建議。`
+        : "\n請針對使用者卡住的原因，提供不同角度、門檻更低的替代做法。";
+
+    return `使用者正在做這件事：「${goal}」。
+原本卡住的這一步是：「${stepText}」。
+使用者卡住的原因是：「${reason}」。${prevBlock}
+
+規則：
+1. 給出 3 到 4 個具體、溫柔、現在就能試的繁體中文替代做法（台灣用語，每句約 15～38 字，不要講大道理或責備）。
+2. 不要把「放下手機」當成萬用開場白，直接針對這一步提供真正有用的替代方式。
+3. "label" 請用一句簡短自然的小標題（約 6～14 字，例如：「不出門也能先墊胃的做法」或「再更省力的替代做法」）。
+
+請「只回傳合法 JSON」，不要任何多餘文字：
+{
+  "label": "簡短小標題",
+  "options": [
+    "替代做法1",
+    "替代做法2",
+    "替代做法3"
   ]
 }`;
 }
@@ -601,6 +686,26 @@ function renderStuckPanel(step, idx) {
   `;
 }
 
+function renderSafetyNotice(notice) {
+    const helplinesHtml =
+        Array.isArray(notice.helplines) && notice.helplines.length > 0
+            ? `<ul style="margin:14px auto 0;padding-left:20px;text-align:left;max-width:280px;line-height:1.9;color:var(--ink-secondary);">
+                 ${notice.helplines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}
+               </ul>`
+            : "";
+
+    return `
+      <div class="empty-state" style="padding:36px 20px;">
+        <div class="empty-title" style="margin-bottom:10px;">${escapeHtml(notice.title || "無法產生步驟")}</div>
+        <div style="max-width:460px;margin:0 auto;line-height:1.7;">${escapeHtml(notice.message)}</div>
+        ${helplinesHtml}
+        <div style="margin-top:20px;">
+          <button class="btn-ghost" type="button" data-dismiss-safety="1">回到步驟清單</button>
+        </div>
+      </div>
+    `;
+}
+
 function renderStepsPanel() {
     if (state.isGenerating) {
         els.stepsPanel.innerHTML = `
@@ -609,6 +714,11 @@ function renderStepsPanel() {
         <div>正在幫你把這個動作拆成好做的小步驟⋯⋯</div>
       </div>
     `;
+        return;
+    }
+
+    if (state.safetyNotice) {
+        els.stepsPanel.innerHTML = renderSafetyNotice(state.safetyNotice);
         return;
     }
 
@@ -722,10 +832,20 @@ function renderAll() {
 // =========================================
 async function handleGenerate(e) {
     e.preventDefault();
+    if (state.isGenerating) return;
+
     const goal = els.goalInput.value.trim();
     if (!goal) {
         els.goalInput.focus();
         showToast("先輸入一件你想做的事吧！");
+        return;
+    }
+
+    const safetyHit = checkSafetyInput(goal);
+    if (safetyHit) {
+        state.safetyNotice = safetyHit;
+        renderStepsPanel();
+        showToast(safetyHit.title);
         return;
     }
 
@@ -735,12 +855,23 @@ async function handleGenerate(e) {
         return;
     }
 
+    state.safetyNotice = null;
     state.isGenerating = true;
     els.startBtn.disabled = true;
     renderStepsPanel();
 
     try {
         const parsed = await callAIForJSON(buildStepsPrompt(goal));
+
+        if (parsed?.refused) {
+            state.safetyNotice = buildSafetyNotice(
+                parsed.category === "self_harm" ? "self_harm" : "unsafe",
+                parsed.message
+            );
+            showToast(state.safetyNotice.title);
+            return;
+        }
+
         const rawSteps = Array.isArray(parsed?.steps) ? parsed.steps : [];
         const steps = rawSteps.map(normalizeStep).filter((s) => s.text);
 
@@ -796,7 +927,7 @@ async function handleSplitStep(idx, forceRegenerate = false) {
         const parsed = await callAIForJSON(buildSplitStepPrompt(item.goal, step.text));
         const list = (Array.isArray(parsed?.substeps) ? parsed.substeps : [])
             .map((s) => (typeof s === "string" ? s.trim() : String(s?.text || "").trim()))
-            .filter(Boolean)
+            .filter(Boolean);
 
         if (list.length === 0) throw new Error("沒有收到細分步驟，請再試一次。");
 
@@ -888,6 +1019,7 @@ document.querySelectorAll(".quick-chip").forEach((chip) => {
     chip.addEventListener("click", () => {
         const demo = DEMO_ITEMS[Number(chip.dataset.sample)];
         if (!demo) return;
+        state.safetyNotice = null;
         els.goalInput.value = demo.goal;
         if (!state.history.some((h) => h.id === demo.id)) {
             state.history.unshift(normalizeItem(JSON.parse(JSON.stringify(demo))));
@@ -906,6 +1038,7 @@ els.historyList.addEventListener("click", (e) => {
         state.history = state.history.filter((item) => item.id !== id);
         if (state.activeId === id) {
             state.activeId = state.history[0]?.id || null;
+            state.safetyNotice = null;
         }
         saveHistory();
         renderAll();
@@ -915,12 +1048,19 @@ els.historyList.addEventListener("click", (e) => {
 
     const row = e.target.closest("[data-select-id]");
     if (row) {
+        state.safetyNotice = null;
         state.activeId = row.dataset.selectId;
         renderAll();
     }
 });
 
 els.stepsPanel.addEventListener("click", (e) => {
+    if (e.target.closest("[data-dismiss-safety]")) {
+        state.safetyNotice = null;
+        renderStepsPanel();
+        return;
+    }
+
     if (e.target.closest("[data-open-settings]")) {
         openSettingsModal();
         return;
