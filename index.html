@@ -18,10 +18,10 @@
     <!-- 頂部列：右側雲端狀態 + 白話/古文切換 + 深淺色切換 -->
     <header class="topbar">
         <div class="topbar-inner">
-            <button class="status-pill" id="statusBtn" type="button">
+            <div class="status-pill" role="status" aria-live="polite">
                 <span class="status-dot" id="statusDot"></span>
                 <span id="statusText">雲端未連線</span>
-            </button>
+            </div>
 
             <button class="style-switch" id="styleToggleBtn" type="button" aria-pressed="false" aria-label="切換白話或古文文風"
                 title="切換白話／古文文風">
@@ -70,54 +70,9 @@
         </section>
     </main>
 
-    <!-- 雲端 / API 設定彈窗 -->
-    <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
-        <div class="modal">
-            <div class="modal-head">
-                <h2 id="settingsTitle">雲端連線設定</h2>
-                <button class="icon-btn" id="closeSettingsBtn" type="button" aria-label="關閉">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                        stroke-linecap="round">
-                        <path d="M18 6L6 18M6 6l12 12" />
-                    </svg>
-                </button>
-            </div>
-
-            <p class="modal-note">
-                在自己電腦預覽時，請清空「後端代理網址」並貼上 Gemini API Key（只會存在你瀏覽器的 <code>localStorage</code>）。上架到 Vercel 後，則填入
-                <code>/api/roadmap</code> 並把金鑰放到 Vercel 環境變數。
-            </p>
-
-            <div class="field">
-                <label for="apiKeyInput">Gemini API Key（本機測試用）</label>
-                <input id="apiKeyInput" type="password" placeholder="貼上從 Google AI Studio 取得的新金鑰" autocomplete="off" />
-            </div>
-
-            <div class="field">
-                <label for="modelInput">模型名稱</label>
-                <input id="modelInput" type="text" placeholder="gemini-3.5-flash-lite" />
-            </div>
-
-            <div class="field">
-                <label for="proxyUrlInput">後端代理網址（Vercel 上架用，本機請留空）</label>
-                <input id="proxyUrlInput" type="text" placeholder="/api/roadmap" />
-            </div>
-
-            <div class="test-result" id="testResult"></div>
-
-            <div class="modal-footer">
-                <div class="modal-footer-left">
-                    <button class="btn-ghost" id="testApiBtn" type="button">測試連線</button>
-                    <button class="btn-ghost btn-danger-ghost" id="clearSettingsBtn" type="button">清除設定</button>
-                </div>
-                <button class="btn-solid" id="saveSettingsBtn" type="button">儲存</button>
-            </div>
-        </div>
-    </div>
-
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-    <script src="script.js?v=20"></script>
+    <script src="script.js?v=21"></script>
 </body>
 
 </html>
