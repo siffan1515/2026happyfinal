@@ -1373,3 +1373,48 @@ button {
         font-size: 0.76rem;
     }
 }
+
+/* =========================================
+   11. 可愛自訂游標（純 SVG Data URI，零外部圖片）
+   ========================================= */
+:root {
+    --cursor-default: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 32 32'%3E%3Cpath d='M6 4 L24 15 L15 17 L11 25 Z' fill='%23ffffff' stroke='%23ffffff' stroke-width='6' stroke-linejoin='round'/%3E%3Cpath d='M6 4 L24 15 L15 17 L11 25 Z' fill='%235eead4' stroke='%232c2b27' stroke-width='2.6' stroke-linejoin='round'/%3E%3Ccircle cx='12' cy='11.8' r='1.7' fill='%23ffffff'/%3E%3C/svg%3E") 5 4, auto;
+    --cursor-pointer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 32 32'%3E%3Cg fill='%232c2b27' stroke='%232c2b27' stroke-width='4' stroke-linejoin='round'%3E%3Cellipse cx='16' cy='19.2' rx='9.2' ry='7.4'/%3E%3Ccircle cx='7.5' cy='14.5' r='3.6'/%3E%3Ccircle cx='12.5' cy='8.8' r='3.8'/%3E%3Ccircle cx='19.5' cy='8.8' r='3.8'/%3E%3Ccircle cx='24.5' cy='14.5' r='3.6'/%3E%3C/g%3E%3Cg fill='%23fffdf9'%3E%3Cellipse cx='16' cy='19.2' rx='9.2' ry='7.4'/%3E%3Ccircle cx='7.5' cy='14.5' r='3.6'/%3E%3Ccircle cx='12.5' cy='8.8' r='3.8'/%3E%3Ccircle cx='19.5' cy='8.8' r='3.8'/%3E%3Ccircle cx='24.5' cy='14.5' r='3.6'/%3E%3C/g%3E%3Cg fill='%23f2936d'%3E%3Cellipse cx='16' cy='20.2' rx='5.4' ry='4.2'/%3E%3Ccircle cx='7.5' cy='14.5' r='2.1'/%3E%3Ccircle cx='12.5' cy='8.8' r='2.2'/%3E%3Ccircle cx='19.5' cy='8.8' r='2.2'/%3E%3Ccircle cx='24.5' cy='14.5' r='2.1'/%3E%3C/g%3E%3C/svg%3E") 14 8, pointer;
+}
+
+html[data-theme="dark"] {
+    --cursor-default: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 32 32'%3E%3Cpath d='M6 4 L24 15 L15 17 L11 25 Z' fill='%23f3f1ec' stroke='%23f3f1ec' stroke-width='5.6' stroke-linejoin='round'/%3E%3Cpath d='M6 4 L24 15 L15 17 L11 25 Z' fill='%232dd4bf' stroke='%23111210' stroke-width='2.4' stroke-linejoin='round'/%3E%3Ccircle cx='12' cy='11.8' r='1.7' fill='%23ffffff'/%3E%3C/svg%3E") 5 4, auto;
+    --cursor-pointer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 32 32'%3E%3Cg fill='%2343453f' stroke='%2343453f' stroke-width='4' stroke-linejoin='round'%3E%3Cellipse cx='16' cy='19.2' rx='9.2' ry='7.4'/%3E%3Ccircle cx='7.5' cy='14.5' r='3.6'/%3E%3Ccircle cx='12.5' cy='8.8' r='3.8'/%3E%3Ccircle cx='19.5' cy='8.8' r='3.8'/%3E%3Ccircle cx='24.5' cy='14.5' r='3.6'/%3E%3C/g%3E%3Cg fill='%23f3f1ec'%3E%3Cellipse cx='16' cy='19.2' rx='9.2' ry='7.4'/%3E%3Ccircle cx='7.5' cy='14.5' r='3.6'/%3E%3Ccircle cx='12.5' cy='8.8' r='3.8'/%3E%3Ccircle cx='19.5' cy='8.8' r='3.8'/%3E%3Ccircle cx='24.5' cy='14.5' r='3.6'/%3E%3C/g%3E%3Cg fill='%23f2936d'%3E%3Cellipse cx='16' cy='20.2' rx='5.4' ry='4.2'/%3E%3Ccircle cx='7.5' cy='14.5' r='2.1'/%3E%3Ccircle cx='12.5' cy='8.8' r='2.2'/%3E%3Ccircle cx='19.5' cy='8.8' r='2.2'/%3E%3Ccircle cx='24.5' cy='14.5' r='2.1'/%3E%3C/g%3E%3C/svg%3E") 14 8, pointer;
+}
+
+/* 輸入框閃爍游標跟著主題變色（手機與電腦皆生效） */
+input,
+textarea {
+    caret-color: var(--accent);
+}
+
+/* 只在有滑鼠指標的裝置套用自訂游標 */
+@media (hover: hover) and (pointer: fine) {
+
+    html,
+    body {
+        cursor: var(--cursor-default);
+    }
+
+    a,
+    button:not(:disabled),
+    [role="button"],
+    .history-row,
+    .quick-chip:not(:disabled),
+    .pill-btn:not(:disabled),
+    .reason-chip:not(:disabled),
+    .status-pill,
+    .icon-btn {
+        cursor: var(--cursor-pointer);
+    }
+
+    input,
+    textarea {
+        cursor: text;
+    }
+}
