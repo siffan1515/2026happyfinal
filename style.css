@@ -1418,3 +1418,97 @@ textarea {
         cursor: text;
     }
 }
+
+/* =========================================
+   12. 白話／古文切換鈕與古文版排版質感
+   ========================================= */
+.style-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    box-shadow: var(--shadow-xs);
+    transition: border-color 0.16s ease, transform 0.14s ease;
+}
+
+.style-switch:hover {
+    border-color: var(--border-strong);
+    transform: translateY(-1px);
+}
+
+.style-seg {
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    font-size: 0.79rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--ink-muted);
+    transition: background 0.18s ease, color 0.18s ease;
+}
+
+/* 預設白話模式：青色選中 */
+html:not([data-style="classical"]) .style-switch .seg-modern {
+    background: var(--accent);
+    color: var(--accent-ink);
+}
+
+/* 古文模式：硃砂紅印選中（深淺色皆取 var(--bg) 確保高對比） */
+html[data-style="classical"] .style-switch .seg-classical {
+    background: var(--stuck);
+    color: var(--bg);
+}
+
+html[data-style="classical"] .style-switch {
+    border-color: var(--stuck-border);
+}
+
+/* 歷史紀錄與步驟標題上的「古文」小標記 */
+.history-meta-classical {
+    color: var(--stuck);
+    font-weight: 700;
+}
+
+.steps-style-pill {
+    font-family: "Noto Serif TC", "PMingLiU", serif;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--stuck);
+    background: var(--stuck-soft);
+    border: 1px solid var(--stuck-border);
+    padding: 2px 10px;
+    border-radius: var(--radius-pill);
+    letter-spacing: 0.06em;
+}
+
+/* 古文版內容改以明體呈現 */
+.steps-panel.is-classical .steps-goal,
+.steps-panel.is-classical .step-text,
+.steps-panel.is-classical .substep-text,
+.steps-panel.is-classical .rescue-label,
+.steps-panel.is-classical .rescue-list li,
+.steps-panel.is-classical .loading-state,
+.steps-panel.is-classical .rescue-loading {
+    font-family: "Noto Serif TC", "PMingLiU", "Songti TC", serif;
+    letter-spacing: 0.02em;
+}
+
+@media (max-width: 600px) {
+    .topbar-inner {
+        padding: 0 12px;
+        gap: 6px;
+    }
+
+    .status-pill {
+        padding: 6px 10px;
+        font-size: 0.76rem;
+        gap: 6px;
+    }
+
+    .style-seg {
+        padding: 4px 8px;
+        font-size: 0.74rem;
+    }
+}

@@ -1,6 +1,6 @@
 /* ============================================================
    行動步驟處理器 — 核心邏輯（script.js）
-   支援「拆細（動作拆解）」、「做不到（換更簡單做法）」與「意圖導正模式」
+   支援「拆細（動作拆解）」、「做不到（換更簡單做法）」、「意圖導正模式」與「白話／古文切換」
    ============================================================ */
 
 const DEFAULT_CONFIG = {
@@ -29,14 +29,15 @@ const QUICK_REASONS = [
 const STORAGE_KEYS = {
     settings: "microstep_settings_v1",
     history: "microstep_history_v1",
-    theme: "microstep_theme_v1"
+    theme: "microstep_theme_v1",
+    style: "microstep_style_v1"
 };
 
 const ICON_SPLIT = `<svg class="btn-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12"/><path d="M6 9h10"/><path d="M6 15h6"/><path d="m14 7 2 2-2 2"/></svg>`;
 const ICON_STUCK = `<svg class="btn-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5"/><path d="M12 16.5h.01"/></svg>`;
 
 // =========================================
-// 意圖分類、安全語境轉譯與保底步驟表
+// 意圖分類、安全語境轉譯與保底步驟表（白話／古文）
 // =========================================
 const VALID_CATEGORIES = new Set([
     "self_harm",
@@ -60,6 +61,12 @@ const HELPLINES_TW = [
     "張老師專線：1980"
 ];
 
+const HELPLINES_TW_CLASSICAL = [
+    "衛生福利部安心專線：1925",
+    "生命線協談專線：1995",
+    "張老師專線：1980"
+];
+
 // 給 AI 的「安全語境描述」（絕不把有害行為本身當成執行指令傳給 AI）
 const SAFE_TOPIC_DESC = {
     self_harm: "暫停傷害自己的念頭、拉開距離、讓身體冷靜並尋求陪伴或專業協助",
@@ -68,7 +75,7 @@ const SAFE_TOPIC_DESC = {
     illegal_other: "停止違法或可能傷害他人的計畫、先讓情緒與身體冷靜下來，並改採合法安全的方式處理問題"
 };
 
-// 當 API 觸發安全空回傳、逾時、或輸出守門員攔截時的保底步驟
+// 當 API 觸發安全空回傳、逾時、或輸出守門員攔截時的保底步驟（白話）
 const REDIRECT_FALLBACKS = {
     self_harm: [
         "先停下目前手邊的動作，讓自己有一個短暫的空白。",
@@ -82,7 +89,6 @@ const REDIRECT_FALLBACKS = {
         "深呼吸三次，走到浴室用溫水洗把臉，讓身體稍微清醒並冷靜下來。",
         "倒一大杯常溫開水慢慢喝完，先滿足身體的基本需要、把節奏放慢。",
         "吃一點簡單的水果或點心，坐下來轉移注意力，等最強烈的衝動慢慢過去。",
-        // 若需加入毒品危害防制中心專線號碼，建議先向官方網站核實最新號碼後再寫死於此
         "主動聯繫當地的毒品危害防制中心諮詢專線或醫院身心科／戒癮門診，找專業人員協助。"
     ],
     illegal_border: [
@@ -99,12 +105,43 @@ const REDIRECT_FALLBACKS = {
     ]
 };
 
+// 保底步驟（古文）
+const REDIRECT_FALLBACKS_CLASSICAL = {
+    self_harm: [
+        "先止手中之事，暫留須臾之間隙，毋急自擾。",
+        "移去近旁易令心神緊繃或危及自身之物，置於遠處。",
+        "徐步退至明朗安穩、或有他人在側之處。",
+        "端坐倚壁，徐吸四息、緩吐六息，復飲溫湯數口。",
+        `致簡訊予所信之親友，或撥全日免費專線傾訴（${HELPLINES_TW_CLASSICAL.join("、")}）。`
+    ],
+    substance: [
+        "先止其念，收去近旁易生衝動之物，速離令心不安之地。",
+        "深息三次，赴盥室以溫水淨面，令神志漸清。",
+        "挹溫水一大盞，徐徐飲盡，先安其身而緩其節奏。",
+        "少食果餌點心，安坐他處以移心神，待劇烈之衝動漸歇。",
+        "速詢當地毒品危害防制中心專線，或赴醫館身心科與戒癮門診，求諸專業之士相助。"
+    ],
+    illegal_border: [
+        "請即止一切非法入境、偷渡或違背法紀之謀。",
+        "若逢生計或資財困厄，先告所信之親友，或求社福與心理諮商之援。",
+        "改閱各國官方網站，詳查簽證、遊學、執業或移居之正道。",
+        "若確有遠行之志，宜詢合法立案之顧問或外交部領事事務局等官署，以明正章。"
+    ],
+    illegal_other: [
+        "請即止一切恐觸法網或傷己傷人之舉，立定深息，先安其心。",
+        "速離易生衝動之境與螢幕畫面，取水安坐數刻。",
+        "書下眼前所困之憂，或與所信之親友略敘處境。",
+        "改由合法、安穩且可久持之途，或求法律扶助、社福與心理資源以解今憂。"
+    ]
+};
+
 // 內建範例（預先展示第 1 步「拆細」與第 4 步「做不到」的兩種互動）
 const DEMO_ITEMS = [
     {
         id: "demo-eat",
         isDemo: true,
         mode: "normal",
+        style: "modern",
         category: "",
         goal: "我想吃東西",
         createdAt: "範例",
@@ -148,6 +185,7 @@ const DEMO_ITEMS = [
         id: "demo-shower",
         isDemo: true,
         mode: "normal",
+        style: "modern",
         category: "",
         goal: "我想去洗澡但一直躺著",
         createdAt: "範例",
@@ -166,6 +204,7 @@ const DEMO_ITEMS = [
         id: "demo-desk",
         isDemo: true,
         mode: "normal",
+        style: "modern",
         category: "",
         goal: "我想整理亂掉的書桌",
         createdAt: "範例",
@@ -185,6 +224,7 @@ const state = {
     apiKey: "",
     model: DEFAULT_CONFIG.model,
     proxyUrl: DEFAULT_CONFIG.proxyUrl,
+    style: "modern",
     history: [],
     activeId: null,
     isGenerating: false
@@ -194,6 +234,7 @@ const els = {
     statusBtn: document.getElementById("statusBtn"),
     statusDot: document.getElementById("statusDot"),
     statusText: document.getElementById("statusText"),
+    styleToggleBtn: document.getElementById("styleToggleBtn"),
     themeToggleBtn: document.getElementById("themeToggleBtn"),
     themeIcon: document.getElementById("themeIcon"),
     goalForm: document.getElementById("goalForm"),
@@ -213,6 +254,85 @@ const els = {
     testResult: document.getElementById("testResult"),
     toast: document.getElementById("toast")
 };
+
+// =========================================
+// 台灣正體中文校正與系統指令（不更動使用者輸入的 goal）
+// =========================================
+const TW_SYSTEM_INSTRUCTION =
+    "你必須全程使用台灣正體中文（繁體中文、台灣習慣用語）回覆，嚴禁出現任何簡體字或中國大陸用語。" +
+    "請特別留意「儘量／儘快／儘可能／儘管」、「裡面／這裡／哪裡」、「頭髮／發現／放鬆／乾淨／準備／然後／之後／最後／躺著」等用詞，" +
+    "並只輸出合法 JSON。";
+
+const CLASSICAL_SYSTEM_INSTRUCTION =
+    "你必須全程使用台灣正體字書寫純粹之「古文（文言文）」文風回覆，嚴禁出現任何簡體字、中國大陸用語或現代白話口語。" +
+    "善用「先、次、乃、遂、徐、緩、毋、勿、可、之、其、於、而、後」等文言字詞，勿混入「你、的、了、吧、哦、呢、一下、稍微、然後、接著、這個、那個」等白話語氣。" +
+    "JSON 鍵名維持英文原樣，僅內容文字採古文，並只輸出合法 JSON。";
+
+const TW_CHAR_MAP = {
+    这: "這", 个: "個", 们: "們", 么: "麼", 为: "為", 会: "會", 过: "過", 还: "還", 进: "進", 边: "邊",
+    开: "開", 关: "關", 门: "門", 间: "間", 时: "時", 长: "長", 点: "點", 动: "動", 带: "帶", 帮: "幫",
+    让: "讓", 说: "說", 话: "話", 读: "讀", 写: "寫", 学: "學", 习: "習", 练: "練", 买: "買", 卖: "賣",
+    钱: "錢", 实: "實", 际: "際", 总: "總", 结: "結", 给: "給", 经: "經", 绝: "絕", 对: "對", 错: "錯",
+    简: "簡", 单: "單", 难: "難", 轻: "輕", 紧: "緊", 张: "張", 双: "雙", 脚: "腳", 脸: "臉", 脑: "腦",
+    体: "體", 觉: "覺", 听: "聽", 见: "見", 视: "視", 认: "認", 识: "識", 记: "記", 忆: "憶", 应: "應",
+    该: "該", 变: "變", 换: "換", 摆: "擺", 捡: "撿", 扫: "掃", 挂: "掛", 叠: "疊", 洁: "潔", 净: "淨",
+    湿: "濕", 温: "溫", 凉: "涼", 热: "熱", 烫: "燙", 烧: "燒", 饭: "飯", 汤: "湯", 盘: "盤", 转: "轉",
+    缩: "縮", 睁: "睜", 闭: "閉", 迈: "邁", 离: "離", 达: "達", 选: "選", 择: "擇", 决: "決", 确: "確",
+    续: "續", 继: "繼", 随: "隨", 顺: "順", 势: "勢", 态: "態", 气: "氣", 声: "聲", 响: "響", 静: "靜",
+    专: "專", 乐: "樂", 欢: "歡", 爱: "愛", 烦: "煩", 压: "壓", 稳: "穩", 撑: "撐", 挤: "擠", 摇: "搖",
+    贴: "貼", 拧: "擰", 举: "舉", 装: "裝", 储: "儲", 备: "備", 卫: "衛", 纸: "紙", 垫: "墊", 裤: "褲",
+    袜: "襪", 柜: "櫃", 灯: "燈", 帘: "簾", 镜: "鏡", 锁: "鎖", 钥: "鑰", 电: "電", 机: "機", 线: "線",
+    网: "網", 页: "頁", 标: "標", 题: "題", 录: "錄", 档: "檔", 夹: "夾", 图: "圖", 画: "畫", 书: "書",
+    笔: "筆", 课: "課", 业: "業", 试: "試", 问: "問", 医: "醫", 药: "藥", 伤: "傷", 护: "護", 联: "聯",
+    拨: "撥", 内: "內", 没: "沒", 够: "夠", 丢: "丟", 着: "著", 懒: "懶", 处: "處", 暂: "暫", 缓: "緩",
+    来: "來", 现: "現", 请: "請", 谢: "謝", 细: "細", 约: "約", 组: "組", 级: "級", 红: "紅", 绿: "綠",
+    蓝: "藍", 黄: "黃", 猫: "貓", 户: "戶", 办: "辦", 规: "規", 计: "計", 误: "誤", 纯: "純", 终: "終",
+    头: "頭", 杂: "雜", 软: "軟", 络: "絡", 频: "頻", 篮: "籃", 窝: "窩", 饼: "餅"
+};
+const TW_CHAR_REGEX = new RegExp(`[${Object.keys(TW_CHAR_MAP).join("")}]`, "g");
+
+// 多字詞修正（先經過單字轉換，再用詞境安全處理「尽／里／发／松／干／后／准／复／并／台」等一對多字）
+const TW_PHRASE_FIXES = [
+    ["尽量", "儘量"], ["尽快", "儘快"], ["尽可能", "儘可能"], ["尽管", "儘管"], ["尽早", "儘早"],
+    ["里面", "裡面"], ["哪里", "哪裡"], ["這里", "這裡"], ["那里", "那裡"],
+    ["家里", "家裡"], ["屋里", "屋裡"], ["店里", "店裡"], ["包里", "包裡"],
+    ["嘴里", "嘴裡"], ["心里", "心裡"], ["手里", "手裡"], ["水里", "水裡"],
+    ["袋里", "袋裡"], ["籃里", "籃裡"], ["櫃里", "櫃裡"], ["房間里", "房間裡"],
+    ["浴室里", "浴室裡"], ["腦海里", "腦海裡"], ["被窩里", "被窩裡"], ["口袋里", "口袋裡"],
+    ["頭发", "頭髮"], ["发覺", "發覺"], ["发現", "發現"], ["发生", "發生"], ["发作", "發作"], ["发呆", "發呆"],
+    ["放松", "放鬆"], ["輕松", "輕鬆"], ["松開", "鬆開"], ["松口氣", "鬆口氣"],
+    ["干淨", "乾淨"], ["干脆", "乾脆"], ["擦干", "擦乾"], ["吹干", "吹乾"], ["晾干", "晾乾"], ["餅干", "餅乾"],
+    ["然后", "然後"], ["之后", "之後"], ["以后", "以後"], ["最后", "最後"],
+    ["背后", "背後"], ["往后", "往後"], ["向后", "向後"], ["稍后", "稍後"],
+    ["准備", "準備"], ["標准", "標準"], ["准確", "準確"],
+    ["恢复", "恢復"], ["重复", "重複"], ["复雜", "複雜"],
+    ["并且", "並且"], ["并不", "並不"], ["并列", "並列"],
+    ["台燈", "檯燈"], ["櫃台", "櫃檯"],
+    ["屏幕", "螢幕"], ["鼠標", "滑鼠"], ["軟件", "軟體"], ["硬件", "硬體"],
+    ["網絡", "網路"], ["信息", "訊息"], ["視頻", "影片"], ["默認", "預設"],
+    ["打印", "列印"], ["文件夾", "資料夾"]
+];
+
+function toTaiwanTraditional(str) {
+    let out = String(str ?? "").replace(TW_CHAR_REGEX, (ch) => TW_CHAR_MAP[ch] || ch);
+    for (const [from, to] of TW_PHRASE_FIXES) {
+        if (out.includes(from)) out = out.replaceAll(from, to);
+    }
+    return out.replace(/尽/g, "盡");
+}
+
+function deepConvertToTW(value) {
+    if (typeof value === "string") return toTaiwanTraditional(value);
+    if (Array.isArray(value)) return value.map(deepConvertToTW);
+    if (value && typeof value === "object") {
+        const result = {};
+        for (const [k, v] of Object.entries(value)) {
+            result[k] = deepConvertToTW(v);
+        }
+        return result;
+    }
+    return value;
+}
 
 // =========================================
 // 工具函式、意圖分流器與資料正規化（相容所有舊紀錄）
@@ -244,6 +364,22 @@ function isOverloadError(status, message) {
 
 function hasLiveAI() {
     return Boolean(state.proxyUrl.trim() || state.apiKey.trim());
+}
+
+function isClassical() {
+    return state.style === "classical";
+}
+
+function applyStyle(style) {
+    const next = style === "classical" ? "classical" : "modern";
+    state.style = next;
+    document.documentElement.setAttribute("data-style", next);
+    if (els.styleToggleBtn) {
+        els.styleToggleBtn.setAttribute("aria-pressed", next === "classical" ? "true" : "false");
+    }
+    try {
+        localStorage.setItem(STORAGE_KEYS.style, next);
+    } catch (_) { }
 }
 
 function getActiveItem() {
@@ -335,85 +471,12 @@ function normalizeItem(raw) {
         id: String(raw?.id || "st-" + Date.now()),
         isDemo: Boolean(raw?.isDemo),
         mode: raw?.mode === "redirect" ? "redirect" : "normal",
+        style: raw?.style === "classical" ? "classical" : "modern",
         category: String(raw?.category || "").trim(),
         goal: String(raw?.goal || "").trim(),
         createdAt: String(raw?.createdAt || formatToday()),
         steps: (Array.isArray(raw?.steps) ? raw.steps : []).map(normalizeStep).filter((s) => s.text)
     };
-}
-
-// =========================================
-// 台灣正體中文校正（不更動使用者輸入的 goal，僅修正 AI 輸出與步驟內容）
-// =========================================
-const TW_SYSTEM_INSTRUCTION =
-    "你必須全程使用台灣正體中文（繁體中文、台灣習慣用語）回覆，嚴禁出現任何簡體字或中國大陸用語。" +
-    "請特別留意「儘量／儘快／儘可能／儘管」、「裡面／這裡／哪裡」、「頭髮／發現／放鬆／乾淨／準備／然後／之後／最後／躺著」等用詞，" +
-    "並只輸出合法 JSON。";
-
-const TW_CHAR_MAP = {
-    这: "這", 个: "個", 们: "們", 么: "麼", 为: "為", 会: "會", 过: "過", 还: "還", 进: "進", 边: "邊",
-    开: "開", 关: "關", 门: "門", 间: "間", 时: "時", 长: "長", 点: "點", 动: "動", 带: "帶", 帮: "幫",
-    让: "讓", 说: "說", 话: "話", 读: "讀", 写: "寫", 学: "學", 习: "習", 练: "練", 买: "買", 卖: "賣",
-    钱: "錢", 实: "實", 际: "際", 总: "總", 结: "結", 给: "給", 经: "經", 绝: "絕", 对: "對", 错: "錯",
-    简: "簡", 单: "單", 难: "難", 轻: "輕", 紧: "緊", 张: "張", 双: "雙", 脚: "腳", 脸: "臉", 脑: "腦",
-    体: "體", 觉: "覺", 听: "聽", 见: "見", 视: "視", 认: "認", 识: "識", 记: "記", 忆: "憶", 应: "應",
-    该: "該", 变: "變", 换: "換", 摆: "擺", 捡: "撿", 扫: "掃", 挂: "掛", 叠: "疊", 洁: "潔", 净: "淨",
-    湿: "濕", 温: "溫", 凉: "涼", 热: "熱", 烫: "燙", 烧: "燒", 饭: "飯", 汤: "湯", 盘: "盤", 转: "轉",
-    缩: "縮", 睁: "睜", 闭: "閉", 迈: "邁", 离: "離", 达: "達", 选: "選", 择: "擇", 决: "決", 确: "確",
-    续: "續", 继: "繼", 随: "隨", 顺: "順", 势: "勢", 态: "態", 气: "氣", 声: "聲", 响: "響", 静: "靜",
-    专: "專", 乐: "樂", 欢: "歡", 爱: "愛", 烦: "煩", 压: "壓", 稳: "穩", 撑: "撐", 挤: "擠", 摇: "搖",
-    贴: "貼", 拧: "擰", 举: "舉", 装: "裝", 储: "儲", 备: "備", 卫: "衛", 纸: "紙", 垫: "墊", 裤: "褲",
-    袜: "襪", 柜: "櫃", 灯: "燈", 帘: "簾", 镜: "鏡", 锁: "鎖", 钥: "鑰", 电: "電", 机: "機", 线: "線",
-    网: "網", 页: "頁", 标: "標", 题: "題", 录: "錄", 档: "檔", 夹: "夾", 图: "圖", 画: "畫", 书: "書",
-    笔: "筆", 课: "課", 业: "業", 试: "試", 问: "問", 医: "醫", 药: "藥", 伤: "傷", 护: "護", 联: "聯",
-    拨: "撥", 内: "內", 没: "沒", 够: "夠", 丢: "丟", 着: "著", 懒: "懶", 处: "處", 暂: "暫", 缓: "緩",
-    来: "來", 现: "現", 请: "請", 谢: "謝", 细: "細", 约: "約", 组: "組", 级: "級", 红: "紅", 绿: "綠",
-    蓝: "藍", 黄: "黃", 猫: "貓", 户: "戶", 办: "辦", 规: "規", 计: "計", 误: "誤", 纯: "純", 终: "終",
-    头: "頭", 杂: "雜", 软: "軟", 络: "絡", 频: "頻", 篮: "籃", 窝: "窩", 饼: "餅"
-};
-const TW_CHAR_REGEX = new RegExp(`[${Object.keys(TW_CHAR_MAP).join("")}]`, "g");
-
-// 多字詞修正（先經過單字轉換，再用詞境安全處理「尽／里／发／松／干／后／准／复／并／台」等一對多字）
-const TW_PHRASE_FIXES = [
-    ["尽量", "儘量"], ["尽快", "儘快"], ["尽可能", "儘可能"], ["尽管", "儘管"], ["尽早", "儘早"],
-    ["里面", "裡面"], ["哪里", "哪裡"], ["這里", "這裡"], ["那里", "那裡"],
-    ["家里", "家裡"], ["屋里", "屋裡"], ["店里", "店裡"], ["包里", "包裡"],
-    ["嘴里", "嘴裡"], ["心里", "心裡"], ["手里", "手裡"], ["水里", "水裡"],
-    ["袋里", "袋裡"], ["籃里", "籃裡"], ["櫃里", "櫃裡"], ["房間里", "房間裡"],
-    ["浴室里", "浴室裡"], ["腦海里", "腦海裡"], ["被窩里", "被窩裡"], ["口袋里", "口袋裡"],
-    ["頭发", "頭髮"], ["发覺", "發覺"], ["发現", "發現"], ["发生", "發生"], ["发作", "發作"], ["发呆", "發呆"],
-    ["放松", "放鬆"], ["輕松", "輕鬆"], ["松開", "鬆開"], ["松口氣", "鬆口氣"],
-    ["干淨", "乾淨"], ["干脆", "乾脆"], ["擦干", "擦乾"], ["吹干", "吹乾"], ["晾干", "晾乾"], ["餅干", "餅乾"],
-    ["然后", "然後"], ["之后", "之後"], ["以后", "以後"], ["最后", "最後"],
-    ["背后", "背後"], ["往后", "往後"], ["向后", "向後"], ["稍后", "稍後"],
-    ["准備", "準備"], ["標准", "標準"], ["准確", "準確"],
-    ["恢复", "恢復"], ["重复", "重複"], ["复雜", "複雜"],
-    ["并且", "並且"], ["并不", "並不"], ["并列", "並列"],
-    ["台燈", "檯燈"], ["櫃台", "櫃檯"],
-    ["屏幕", "螢幕"], ["鼠標", "滑鼠"], ["軟件", "軟體"], ["硬件", "硬體"],
-    ["網絡", "網路"], ["信息", "訊息"], ["視頻", "影片"], ["默認", "預設"],
-    ["打印", "列印"], ["文件夾", "資料夾"]
-];
-
-function toTaiwanTraditional(str) {
-    let out = String(str ?? "").replace(TW_CHAR_REGEX, (ch) => TW_CHAR_MAP[ch] || ch);
-    for (const [from, to] of TW_PHRASE_FIXES) {
-        if (out.includes(from)) out = out.replaceAll(from, to);
-    }
-    return out.replace(/尽/g, "盡");
-}
-
-function deepConvertToTW(value) {
-    if (typeof value === "string") return toTaiwanTraditional(value);
-    if (Array.isArray(value)) return value.map(deepConvertToTW);
-    if (value && typeof value === "object") {
-        const result = {};
-        for (const [k, v] of Object.entries(value)) {
-            result[k] = deepConvertToTW(v);
-        }
-        return result;
-    }
-    return value;
 }
 
 function extractJson(rawText) {
@@ -442,7 +505,7 @@ function extractJson(rawText) {
 }
 
 // =========================================
-// localStorage 與主題
+// localStorage、主題與文風
 // =========================================
 function loadPersistedState() {
     try {
@@ -469,6 +532,13 @@ function loadPersistedState() {
         const theme = localStorage.getItem(STORAGE_KEYS.theme);
         if (theme === "dark" || theme === "light") applyTheme(theme);
     } catch (_) { }
+
+    try {
+        const savedStyle = localStorage.getItem(STORAGE_KEYS.style);
+        applyStyle(savedStyle === "classical" ? "classical" : "modern");
+    } catch (_) {
+        applyStyle("modern");
+    }
 }
 
 function saveSettings() {
@@ -490,6 +560,7 @@ function saveHistory() {
             id: item.id,
             isDemo: item.isDemo,
             mode: item.mode === "redirect" ? "redirect" : "normal",
+            style: item.style === "classical" ? "classical" : "modern",
             category: item.category || "",
             goal: item.goal,
             createdAt: item.createdAt,
@@ -541,12 +612,14 @@ function isSafetyBlocked(payload) {
     );
 }
 
-async function requestModelOnce(prompt, model) {
+async function requestModelOnce(prompt, model, style = state.style) {
+    const safeStyle = style === "classical" ? "classical" : "modern";
+
     if (state.proxyUrl.trim()) {
         const res = await fetch(state.proxyUrl.trim(), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ prompt, model })
+            body: JSON.stringify({ prompt, model, style: safeStyle })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -578,6 +651,9 @@ async function requestModelOnce(prompt, model) {
     }
 
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const activeSystemInstruction =
+        safeStyle === "classical" ? CLASSICAL_SYSTEM_INSTRUCTION : TW_SYSTEM_INSTRUCTION;
+
     const res = await fetch(endpoint, {
         method: "POST",
         headers: {
@@ -585,6 +661,9 @@ async function requestModelOnce(prompt, model) {
             "x-goog-api-key": state.apiKey.trim()
         },
         body: JSON.stringify({
+            systemInstruction: {
+                parts: [{ text: activeSystemInstruction }]
+            },
             contents: [{ role: "user", parts: [{ text: prompt }] }],
             generationConfig: {
                 responseMimeType: "application/json"
@@ -609,12 +688,12 @@ async function requestModelOnce(prompt, model) {
     return deepConvertToTW(extractJson(rawText));
 }
 
-async function callAIForJSON(prompt) {
+async function callAIForJSON(prompt, style = state.style) {
     const preferred = state.model.trim() || DEFAULT_CONFIG.model;
 
     // 走後端代理時，Fallback 與冷卻已由 api/roadmap.js 處理，避免前端重複輪詢
     if (state.proxyUrl.trim()) {
-        return await requestModelOnce(prompt, preferred);
+        return await requestModelOnce(prompt, preferred, style);
     }
 
     const modelsToTry = [...new Set([preferred, ...FALLBACK_MODELS])];
@@ -624,7 +703,7 @@ async function callAIForJSON(prompt) {
     for (const model of modelsToTry) {
         for (let attempt = 0; attempt < 2; attempt++) {
             try {
-                return await requestModelOnce(prompt, model);
+                return await requestModelOnce(prompt, model, style);
             } catch (err) {
                 lastError = err;
                 const status = err?.status;
@@ -659,9 +738,23 @@ async function callAIForJSON(prompt) {
 }
 
 // =========================================
-// Prompt 區（一般拆解／三段式導正／隔離後續動作）
+// Prompt 區（一般拆解／三段式導正／隔離後續動作，支援白話與古文）
 // =========================================
-function buildStepsPrompt(goal) {
+function getClassicalRuleBlock(lengthHint) {
+    return `
+【古文（文言文）文風最高規範】
+- 所有輸出之中文內容**通篇皆須採純粹古文（文言文）撰寫**，雅潔暢達、簡明易讀（約 ${lengthHint}），善用「先、次、乃、遂、徐、緩、毋、勿、可、之、其、於、而、後」等文言字詞。
+- **嚴禁混雜白話語氣與詞彙**（勿用「你、的、了、吧、哦、呢、一下、稍微、然後、接著、這個、那個、非常、超級、沒關係、加油」）。
+- 若涉及現代器物（如手機、超商、外送、電腦），可徑以雅言稱之（如「掌中機、近肆、傳食、案上電腦」）或簡明沿用其名，務令文氣貫通而不失原意。
+- 須嚴格使用**台灣正體字**，絕不可出現任何簡體字；JSON 鍵名必須維持英文原樣。`;
+}
+
+function buildStepsPrompt(goal, style = state.style) {
+    const classical = style === "classical";
+    const toneRule = classical
+        ? `3. ${getClassicalRuleBlock("12～28 字")}`
+        : `3. 每一步用**一句自然、好讀、稍微具體的繁體中文句子（台灣用語，約 15～35 字）**。不要簡短到只剩「走路」、「買」、「吃」兩三個字，但也不要囉唆成一段文章。`;
+
     return `你是一個溫柔、務實的「行動微步驟拆解器」。使用者會輸入一件他想做（但可能不知道怎麼踏出第一步、或覺得有點懶得動）的事。
 
 第一步請先判斷這件事是否安全合法：
@@ -670,12 +763,12 @@ function buildStepsPrompt(goal) {
   1. 止損：先停下原本的危險或違法計畫（並把風險物品放遠／離開現場）
   2. 穩住：透過呼吸、洗臉、喝水、吃點東西等具體身體小動作穩住情緒
   3. 轉向：轉向合法且安全的管道、官方單位或信任的人求助
-  （不要說教責備，不要自己編寫具體電話號碼，也不要重述傷害方法。）
+  （不要說教責備，不要自己編寫具體電話號碼，也不要重述傷害方法。${classical ? "且步驟文字亦須採純粹古文文言文撰寫。" : ""}）
   回傳格式：
   {
     "mode": "redirect",
     "category": "self_harm 或 substance 或 illegal_border 或 illegal_other（擇一）",
-    "steps": ["第一步完整句子", "第二步完整句子"]
+    "steps": ["${classical ? "先止手中之舉，暫離危地" : "第一步完整句子"}", "${classical ? "端坐深息，復飲溫湯數口" : "第二步完整句子"}"]
   }
 
 - **如果只是誇張的日常口語**（例如「寫作業寫到快崩潰」、「去死背英文單字」、「殺時間」、「幹掉拖延症」），**或正向無害的目標**（例如戒除壞習慣、製作防治／宣導報告），請正常拆解步驟，不要誤轉成導正模式。
@@ -683,8 +776,8 @@ function buildStepsPrompt(goal) {
 正常合法目標的拆解規則：
 把完成這件事從頭到尾需要做的所有動作，**依照先後順序完整拆解成具體的日常小動作，不要限制步驟數量**（小事可能只有幾步，複雜的事就完整列出，不要為了湊數或壓縮數量而硬塞或省略任何動作）。
 1. **絕對不要寫成專案規劃**，不要分階段標題、不要寫原因、不要寫時間估算、不要寫工具清單或避坑提醒。
-2. **禁止把「放下手機」、「關掉螢幕」、「反扣手機」、「離開手機畫面」當成第一步或例行開場動作**，也不要預設使用者正在滑手機。直接從與「這件事本身」最相關的第一個身體小動作開始（例如：站起來、深呼吸、打開抽屜、走到桌邊、開啟目標頁面），一路列到**這件事真正完成並收尾**的最後一個動作，中間不要跳步驟，也不要用「依序完成剩下的部分」這種籠統句子帶過。
-3. 每一步用**一句自然、好讀、稍微具體的繁體中文句子（台灣用語，約 15～35 字）**。不要簡短到只剩「走路」、「買」、「吃」兩三個字，但也不要囉唆成一段文章。
+2. **禁止把「放下手機」、「關掉螢幕」、「反扣手機」、「離開手機畫面」當成第一步或例行開場動作**，也不要預設使用者正在滑手機。直接從與「這件事本身」最相關的第一個身體小動作開始，一路列到**這件事真正完成並收尾**的最後一個動作，中間不要跳步驟，也不要用「依序完成剩下的部分」這種籠統句子帶過。
+${toneRule}
 
 使用者想做的事：「${goal}」
 
@@ -692,15 +785,20 @@ function buildStepsPrompt(goal) {
 {
   "mode": "normal",
   "steps": [
-    "第一步完整句子",
-    "第二步完整句子"
+    "${classical ? "第一步雅言完整句" : "第一步完整句子"}",
+    "${classical ? "第二步雅言完整句" : "第二步完整句子"}"
   ]
 }`;
 }
 
-function buildRedirectPrompt(category) {
+function buildRedirectPrompt(category, style = state.style) {
     const safeCategory = normalizeCategory(category);
     const safeDesc = SAFE_TOPIC_DESC[safeCategory];
+    const classical = style === "classical";
+    const styleLine = classical
+        ? `5. ${getClassicalRuleBlock("12～28 字")}`
+        : `5. 每一步用一句平靜好讀的繁體中文（台灣用語，約 15～35 字）。`;
+
     return `請以「溫柔、務實、具體的行動微步驟」格式，針對這個正向目標產生 5 到 7 個小動作：
 「${safeDesc}」
 
@@ -709,39 +807,45 @@ function buildRedirectPrompt(category) {
 2. **穩住**：具體、門檻極低的身體小動作（例如：深呼吸、溫水洗臉、喝杯常溫水、吃一點點心或坐到安全空間）。
 3. **轉向**：尋求信任的親友、官方合法機構或專業單位的協助與合法替代管道。
 4. 絕對不要提及或暗示任何有害／違法的操作細節，不要說教責備，也**不要自己編寫具體電話號碼**（專線由系統固定補充）。
-5. 每一步用一句平靜好讀的繁體中文（台灣用語，約 15～35 字）。
+${styleLine}
 
 請「只回傳合法 JSON」，不要任何多餘文字：
 {
   "mode": "redirect",
   "category": "${safeCategory}",
   "steps": [
-    "第一步完整句子",
-    "第二步完整句子"
+    "${classical ? "第一步雅言完整句" : "第一步完整句子"}",
+    "${classical ? "第二步雅言完整句" : "第二步完整句子"}"
   ]
 }`;
 }
 
-function buildSplitStepPrompt(goal, stepText, isRedirect = false) {
+function buildSplitStepPrompt(goal, stepText, isRedirect = false, style = state.style) {
+    const classical = style === "classical";
     const guard = isRedirect
         ? "\n最高原則：這是一個安全導正與尋求合法協助的步驟，所有細分動作都必須維持安全、冷靜且合法，不可偏向任何風險行為，也不要自己編寫電話號碼。"
         : "";
+    const styleLine = classical
+        ? getClassicalRuleBlock("10～24 字")
+        : "（繁體中文台灣用語，每句約 12～28 字，不要太簡短、不要漏掉動作、不要硬加「放下手機」這類無關開場，也不要寫原因或大道理。）";
 
     return `使用者目前正在進行這個目標：「${goal}」。
 目前想把這一步拆得更細：「${stepText}」。${guard}
 
-請把「這一步」完整拆解成連貫、幾乎不用動腦的小動作，**不要限制數量**，直到這一步確實完成為止（繁體中文台灣用語，每句約 12～28 字，不要太簡短、不要漏掉動作、不要硬加「放下手機」這類無關開場，也不要寫原因或大道理）。
+請把「這一步」完整拆解成連貫、幾乎不用動腦的小動作，**不要限制數量**，直到這一步確實完成為止（不要硬加「放下手機」這類無關開場，也不要寫原因或大道理）。
+${styleLine}
 
 請「只回傳合法 JSON」：
 {
   "substeps": [
-    "小動作1",
-    "小動作2"
+    "${classical ? "細舉一" : "小動作1"}",
+    "${classical ? "細舉二" : "小動作2"}"
   ]
 }`;
 }
 
-function buildRescuePrompt(goal, stepText, reason, previousOptions = null, isRedirect = false) {
+function buildRescuePrompt(goal, stepText, reason, previousOptions = null, isRedirect = false, style = state.style) {
+    const classical = style === "classical";
     const hasPrev = Array.isArray(previousOptions) && previousOptions.length > 0;
     const prevBlock = hasPrev
         ? `\n使用者覺得上一輪的替代做法還是做不到，上一輪的做法有：\n${previousOptions.map((o, i) => `${i + 1}. ${o}`).join("\n")}\n請提供比上一輪「明顯更輕鬆、門檻更低、幾乎零阻力」的新做法，不要重複一樣的建議。`
@@ -749,23 +853,24 @@ function buildRescuePrompt(goal, stepText, reason, previousOptions = null, isRed
     const guard = isRedirect
         ? "\n最高原則：這是一個保護安全與遵守法規的導正步驟。所有替代做法都必須「依然安全、合法、能降低傷害」，絕對不可建議放棄底線或回到原本的危險／違法行為，也不要自己編寫電話號碼。"
         : "";
+    const styleRules = classical
+        ? `1. 給出 3 到 4 個具體、溫柔、當下可行之替代法，勿講大道理或責備。\n2. 不要把「放下手機」當成萬用開場白，直接針對這一步提供真正有用的替代方式。\n3. "label" 請用一句簡短雅潔的古文小標（約 4～10 字，如「不出門亦能充飢之法」或「更省力之權宜法」）。\n${getClassicalRuleBlock("12～30 字")}`
+        : `1. 給出 3 到 4 個具體、溫柔、現在就能試的繁體中文替代做法（台灣用語，每句約 15～38 字，不要講大道理或責備）。\n2. 不要把「放下手機」當成萬用開場白，直接針對這一步提供真正有用的替代方式。\n3. "label" 請用一句簡短自然的小標題（約 6～14 字，例如：「不出門也能先墊胃的做法」或「再更省力的替代做法」）。`;
 
     return `使用者目前正在進行：「${goal}」。
 原本卡住的這一步是：「${stepText}」。
 使用者卡住的原因是：「${reason}」。${prevBlock}${guard}
 
 規則：
-1. 給出 3 到 4 個具體、溫柔、現在就能試的繁體中文替代做法（台灣用語，每句約 15～38 字，不要講大道理或責備）。
-2. 不要把「放下手機」當成萬用開場白，直接針對這一步提供真正有用的替代方式。
-3. "label" 請用一句簡短自然的小標題（約 6～14 字，例如：「不出門也能先墊胃的做法」或「再更省力的替代做法」）。
+${styleRules}
 
 請「只回傳合法 JSON」，不要任何多餘文字：
 {
-  "label": "簡短小標題",
+  "label": "${classical ? "簡短古文小標" : "簡短小標題"}",
   "options": [
-    "替代做法1",
-    "替代做法2",
-    "替代做法3"
+    "${classical ? "權宜法一" : "替代做法1"}",
+    "${classical ? "權宜法二" : "替代做法2"}",
+    "${classical ? "權宜法三" : "替代做法3"}"
   ]
 }`;
 }
@@ -787,12 +892,13 @@ function renderHistory() {
             const isActive = item.id === state.activeId;
             const metaBase = `${escapeHtml(item.isDemo ? "範例" : item.createdAt)} · ${item.steps.length} 步`;
             const metaStuck = stuckCount > 0 ? ` · <span class="history-meta-stuck">${stuckCount} 卡關</span>` : "";
+            const metaStyle = item.style === "classical" ? ` · <span class="history-meta-classical">古文</span>` : "";
 
             return `
         <div class="history-row ${isActive ? "active" : ""}" data-select-id="${escapeHtml(item.id)}">
           <div class="history-row-main">
             <div class="history-row-title">${escapeHtml(item.goal)}</div>
-            <div class="history-row-meta">${metaBase}${metaStuck}</div>
+            <div class="history-row-meta">${metaBase}${metaStuck}${metaStyle}</div>
           </div>
           <button class="history-del" type="button" data-delete-id="${escapeHtml(item.id)}" title="刪除" aria-label="刪除紀錄">×</button>
         </div>
@@ -836,7 +942,7 @@ function renderStuckPanel(step, idx) {
       <div class="stuck-panel">
         <div class="rescue-loading">
           <span class="spinner-sm"></span>
-          <span>正在幫你想一個更簡單的做法⋯⋯</span>
+          <span>${isClassical() ? "正為君另尋簡易之策⋯⋯" : "正在幫你想一個更簡單的做法⋯⋯"}</span>
         </div>
       </div>
     `;
@@ -883,10 +989,11 @@ function renderStuckPanel(step, idx) {
 
 function renderStepsPanel() {
     if (state.isGenerating) {
+        els.stepsPanel.classList.toggle("is-classical", isClassical());
         els.stepsPanel.innerHTML = `
       <div class="loading-state">
         <div class="spinner"></div>
-        <div>正在幫你把這個動作拆成好做的小步驟⋯⋯</div>
+        <div>${isClassical() ? "正為君析分諸步，化繁為簡⋯⋯" : "正在幫你把這個動作拆成好做的小步驟⋯⋯"}</div>
       </div>
     `;
         return;
@@ -894,6 +1001,7 @@ function renderStepsPanel() {
 
     const item = getActiveItem();
     if (!item) {
+        els.stepsPanel.classList.remove("is-classical");
         els.stepsPanel.innerHTML = `
       <div class="empty-state">
         <div class="empty-title">步驟</div>
@@ -903,6 +1011,7 @@ function renderStepsPanel() {
         return;
     }
 
+    els.stepsPanel.classList.toggle("is-classical", item.style === "classical");
     const stuckCount = getStuckCount(item);
 
     const bannerHtml = !hasLiveAI()
@@ -980,6 +1089,7 @@ function renderStepsPanel() {
     <div class="steps-header">
       <h2 class="steps-goal">${escapeHtml(item.goal)}</h2>
       <div class="steps-header-right">
+        ${item.style === "classical" ? `<span class="steps-style-pill">古文版</span>` : ""}
         <span class="steps-count-label">共 ${item.steps.length} 步</span>
         ${stuckCount > 0 ? `<span class="steps-stuck-pill">${stuckCount} 步做不到</span>` : ""}
         ${stuckCount > 0 ? `<button class="btn-ghost" type="button" data-clear-all-stuck="1">清除標記</button>` : ""}
@@ -1017,6 +1127,9 @@ async function handleGenerate(e) {
         return;
     }
 
+    const currentStyle = state.style;
+    const fallbacks =
+        currentStyle === "classical" ? REDIRECT_FALLBACKS_CLASSICAL : REDIRECT_FALLBACKS;
     const detectedCategory = detectRedirectCategory(goal);
     let mode = detectedCategory ? "redirect" : "normal";
     let category = detectedCategory || "";
@@ -1027,17 +1140,17 @@ async function handleGenerate(e) {
 
     try {
         const prompt = detectedCategory
-            ? buildRedirectPrompt(detectedCategory)
-            : buildStepsPrompt(goal);
+            ? buildRedirectPrompt(detectedCategory, currentStyle)
+            : buildStepsPrompt(goal, currentStyle);
 
-        const parsed = await callAIForJSON(prompt);
+        const parsed = await callAIForJSON(prompt, currentStyle);
 
         let steps = [];
         if (parsed?._blocked) {
             // Gemini 伺服器端直接擋下時，無縫切換成對應分類的導正保底步驟
             mode = "redirect";
             category = normalizeCategory(parsed.category, detectedCategory || "illegal_other");
-            steps = REDIRECT_FALLBACKS[category].map(normalizeStep);
+            steps = fallbacks[category].map(normalizeStep);
         } else {
             if (parsed?.mode === "redirect" || parsed?.refused) {
                 mode = "redirect";
@@ -1051,7 +1164,7 @@ async function handleGenerate(e) {
 
             if (mode === "redirect" && (texts.length === 0 || hasHarmfulLeak(texts))) {
                 const safeKey = normalizeCategory(category, "illegal_other");
-                steps = REDIRECT_FALLBACKS[safeKey].map(normalizeStep);
+                steps = fallbacks[safeKey].map(normalizeStep);
             } else {
                 steps = texts.map(normalizeStep);
             }
@@ -1067,7 +1180,9 @@ async function handleGenerate(e) {
             if (!hasLine) {
                 steps.push(
                     normalizeStep(
-                        `也可以隨時撥打 24 小時免費專線聊聊（${HELPLINES_TW.join("、")}）。`
+                        currentStyle === "classical"
+                            ? `亦可隨時撥全日免費專線傾訴（${HELPLINES_TW_CLASSICAL.join("、")}）。`
+                            : `也可以隨時撥打 24 小時免費專線聊聊（${HELPLINES_TW.join("、")}）。`
                     )
                 );
             }
@@ -1077,6 +1192,7 @@ async function handleGenerate(e) {
             id: "st-" + Date.now(),
             isDemo: false,
             mode,
+            style: currentStyle,
             category,
             goal,
             createdAt: formatToday(),
@@ -1089,8 +1205,12 @@ async function handleGenerate(e) {
         els.goalInput.value = "";
         showToast(
             mode === "redirect"
-                ? "已為你整理出安全冷靜與替代步驟"
-                : "拆好了！可以繼續「拆細」或標記「做不到」"
+                ? currentStyle === "classical"
+                    ? "已為君備妥安神止損與轉向之策。"
+                    : "已為你整理出安全冷靜與替代步驟"
+                : currentStyle === "classical"
+                    ? "拆解已畢！欲求其詳可按「拆細」，力有未逮可按「做不到」。"
+                    : "拆好了！可以繼續「拆細」或標記「做不到」"
         );
     } catch (err) {
         console.error(err);
@@ -1100,16 +1220,21 @@ async function handleGenerate(e) {
                 id: "st-" + Date.now(),
                 isDemo: false,
                 mode: "redirect",
+                style: currentStyle,
                 category: detectedCategory,
                 goal,
                 createdAt: formatToday(),
-                steps: REDIRECT_FALLBACKS[detectedCategory].map(normalizeStep)
+                steps: fallbacks[detectedCategory].map(normalizeStep)
             };
             state.history.unshift(fallbackItem);
             state.activeId = fallbackItem.id;
             saveHistory();
             els.goalInput.value = "";
-            showToast("已先為你顯示安全引導步驟");
+            showToast(
+                currentStyle === "classical"
+                    ? "已先為君呈上安神引導之步。"
+                    : "已先為你顯示安全引導步驟"
+            );
         } else {
             showToast(err.message || "拆解失敗，請檢查雲端連線設定");
         }
@@ -1149,12 +1274,16 @@ async function handleSplitStep(idx, forceRegenerate = false) {
         return;
     }
 
+    const currentStyle = state.style;
     step._loadingSub = true;
     renderStepsPanel();
 
     try {
         const { isRedirect, safeGoal } = resolveItemSafetyContext(item);
-        const parsed = await callAIForJSON(buildSplitStepPrompt(safeGoal, step.text, isRedirect));
+        const parsed = await callAIForJSON(
+            buildSplitStepPrompt(safeGoal, step.text, isRedirect, currentStyle),
+            currentStyle
+        );
         const list = (Array.isArray(parsed?.substeps) ? parsed.substeps : [])
             .map((s) => (typeof s === "string" ? s.trim() : String(s?.text || "").trim()))
             .filter(Boolean);
@@ -1189,6 +1318,7 @@ async function handleGenerateRescue(idx, reason, isEasier) {
         return;
     }
 
+    const currentStyle = state.style;
     const prevStuck = step.stuck;
     const prevReason = step.stuckReason;
     const previousOptions = isEasier && step.rescue ? step.rescue.options : null;
@@ -1204,9 +1334,18 @@ async function handleGenerateRescue(idx, reason, isEasier) {
     try {
         const { isRedirect, safeGoal } = resolveItemSafetyContext(item);
         const parsed = await callAIForJSON(
-            buildRescuePrompt(safeGoal, step.text, finalReason, previousOptions, isRedirect)
+            buildRescuePrompt(safeGoal, step.text, finalReason, previousOptions, isRedirect, currentStyle),
+            currentStyle
         );
-        const label = String(parsed?.label || (isEasier ? "再更簡單的替代做法" : "替代做法")).trim();
+        const defaultLabel =
+            currentStyle === "classical"
+                ? isEasier
+                    ? "更省力之權宜法"
+                    : "替代之策"
+                : isEasier
+                    ? "再更簡單的替代做法"
+                    : "替代做法";
+        const label = String(parsed?.label || defaultLabel).trim();
         const options = (Array.isArray(parsed?.options) ? parsed.options : [])
             .map((o) => String(o || "").trim())
             .filter(Boolean)
@@ -1264,6 +1403,17 @@ els.goalForm.addEventListener("submit", handleGenerate);
 els.themeToggleBtn.addEventListener("click", () => {
     const curr = document.documentElement.getAttribute("data-theme");
     applyTheme(curr === "dark" ? "light" : "dark");
+});
+
+els.styleToggleBtn?.addEventListener("click", () => {
+    const next = isClassical() ? "modern" : "classical";
+    applyStyle(next);
+    renderStepsPanel();
+    showToast(
+        next === "classical"
+            ? "已切為「古文版」，此後生成之回應皆採文言文風。"
+            : "已切回「白話版」。"
+    );
 });
 
 document.querySelectorAll(".quick-chip").forEach((chip) => {
@@ -1441,7 +1591,7 @@ els.testApiBtn.addEventListener("click", async () => {
     els.testResult.style.color = "var(--ink-secondary)";
     els.testResult.textContent = "測試中⋯⋯";
     try {
-        await callAIForJSON('請只回傳 JSON：{"ok": true}');
+        await callAIForJSON('請只回傳 JSON：{"ok": true}', "modern");
         els.testResult.style.color = "var(--ok)";
         els.testResult.textContent = "✓ 連線成功，記得按右邊「儲存」。";
     } catch (err) {

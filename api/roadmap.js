@@ -17,13 +17,20 @@ const FALLBACK_CHAIN = [
     // , "gemma-4-26b-a4b-it"
 ];
 
-const SYSTEM_INSTRUCTION =
+const SYSTEM_INSTRUCTION_MODERN =
     "你必須全程使用台灣正體中文（繁體中文、台灣習慣用語）回覆，嚴禁出現任何簡體字或中國大陸用語。" +
     "請特別留意易混字與用詞：使用「儘量／儘快／儘可能／儘管」而非簡體的「尽量／尽快／尽可能／尽管」、" +
     "使用「裡面／這裡／哪裡」而非「里面／这里／哪里」、" +
     "使用「頭髮／發現／放鬆／乾淨／準備／然後／之後／最後／躺著」而非對應簡體字、" +
     "使用「螢幕／滑鼠／軟體／網路／影片／資料夾／列印／預設／訊息」。" +
     "請只輸出使用者指定的合法 JSON 格式，不要多餘文字。";
+
+const SYSTEM_INSTRUCTION_CLASSICAL =
+    "你必須全程使用台灣正體字書寫純粹之「古文（文言文）」文風回覆，嚴禁出現任何簡體字、中國大陸用語或現代白話口語。" +
+    "文風宜雅潔暢達，如簡明筆記散文，善用「先、次、乃、遂、徐、緩、毋、勿、可、之、其、於、而、後、矣、也」等文言字詞，" +
+    "勿混入「你、的、了、吧、哦、呢、一下、稍微、然後、接著、這個、那個、非常、超級、沒關係、加油」等白話語氣。" +
+    "請嚴格使用台灣正體字（如「儘量、裡面、頭髮、乾淨、準備、之後、最後、放鬆、發現、於、為、與」），勿用對應簡體字。" +
+    "JSON 鍵名（如 mode、category、steps、substeps、label、options）必須維持英文原樣，僅內容文字採古文，且只輸出合法 JSON 格式，不要多餘文字。";
 
 const ALLOWED_MODELS = new Set(FALLBACK_CHAIN);
 
@@ -164,11 +171,14 @@ export default async function handler(req, res) {
         });
     }
 
-    // 5. 輸入驗證與模型白名單
+    // 5. 輸入驗證、模型白名單與文風切換
     const body = typeof req.body === "string" ? safeJsonParse(req.body) : req.body || {};
     const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
     const requestedModel =
         typeof body.model === "string" ? body.model.trim() : FALLBACK_CHAIN[0];
+    const style = body?.style === "classical" ? "classical" : "modern";
+    const activeSystemInstruction =
+        style === "classical" ? SYSTEM_INSTRUCTION_CLASSICAL : SYSTEM_INSTRUCTION_MODERN;
 
     if (!prompt) {
         return res.status(400).json({ error: "缺少 prompt 參數" });
@@ -197,7 +207,7 @@ export default async function handler(req, res) {
                 },
                 body: JSON.stringify({
                     systemInstruction: {
-                        parts: [{ text: SYSTEM_INSTRUCTION }]
+                        parts: [{ text: activeSystemInstruction }]
                     },
                     contents: [{ role: "user", parts: [{ text: prompt }] }],
                     generationConfig: {

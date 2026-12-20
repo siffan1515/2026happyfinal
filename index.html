@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant" data-theme="light">
+<html lang="zh-Hant" data-theme="light" data-style="modern">
 
 <head>
     <meta charset="UTF-8" />
@@ -9,18 +9,24 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700;900&display=swap"
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@500;700;900&display=swap"
         rel="stylesheet" />
-    <link rel="stylesheet" href="style.css?v=3" />
+    <link rel="stylesheet" href="style.css?v=5" />
 </head>
 
 <body>
-    <!-- 頂部列：右側雲端狀態 + 深淺色切換 -->
+    <!-- 頂部列：右側雲端狀態 + 白話/古文切換 + 深淺色切換 -->
     <header class="topbar">
         <div class="topbar-inner">
             <button class="status-pill" id="statusBtn" type="button">
                 <span class="status-dot" id="statusDot"></span>
                 <span id="statusText">雲端未連線</span>
+            </button>
+
+            <button class="style-switch" id="styleToggleBtn" type="button" aria-pressed="false" aria-label="切換白話或古文文風"
+                title="切換白話／古文文風">
+                <span class="style-seg seg-modern">白話</span>
+                <span class="style-seg seg-classical">古文</span>
             </button>
 
             <button class="icon-btn" id="themeToggleBtn" type="button" title="切換深淺色" aria-label="切換深淺色">
@@ -111,7 +117,7 @@
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-    <script src="script.js?v=16"></script>
+    <script src="script.js?v=18"></script>
 </body>
 
 </html>
