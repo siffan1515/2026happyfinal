@@ -293,18 +293,26 @@ function hasHarmfulLeak(steps) {
 }
 
 function normalizeStep(raw) {
-    const text = typeof raw === "string" ? raw.trim() : String(raw?.text || "").trim();
+    const text = toTaiwanTraditional(
+        typeof raw === "string" ? raw.trim() : String(raw?.text || "").trim()
+    );
 
     // 相容舊版 substeps（可能是字串陣列，也可能是 { text, done } 物件陣列）
     const substeps = (Array.isArray(raw?.substeps) ? raw.substeps : [])
-        .map((sub) => (typeof sub === "string" ? sub.trim() : String(sub?.text || "").trim()))
+        .map((sub) =>
+            toTaiwanTraditional(
+                typeof sub === "string" ? sub.trim() : String(sub?.text || "").trim()
+            )
+        )
         .filter(Boolean);
 
     const rescue =
         raw?.rescue && Array.isArray(raw.rescue.options) && raw.rescue.options.length > 0
             ? {
-                label: String(raw.rescue.label || "替代做法").trim(),
-                options: raw.rescue.options.map((o) => String(o || "").trim()).filter(Boolean)
+                label: toTaiwanTraditional(String(raw.rescue.label || "替代做法").trim()),
+                options: raw.rescue.options
+                    .map((o) => toTaiwanTraditional(String(o || "").trim()))
+                    .filter(Boolean)
             }
             : null;
 
@@ -332,6 +340,80 @@ function normalizeItem(raw) {
         createdAt: String(raw?.createdAt || formatToday()),
         steps: (Array.isArray(raw?.steps) ? raw.steps : []).map(normalizeStep).filter((s) => s.text)
     };
+}
+
+// =========================================
+// 台灣正體中文校正（不更動使用者輸入的 goal，僅修正 AI 輸出與步驟內容）
+// =========================================
+const TW_SYSTEM_INSTRUCTION =
+    "你必須全程使用台灣正體中文（繁體中文、台灣習慣用語）回覆，嚴禁出現任何簡體字或中國大陸用語。" +
+    "請特別留意「儘量／儘快／儘可能／儘管」、「裡面／這裡／哪裡」、「頭髮／發現／放鬆／乾淨／準備／然後／之後／最後／躺著」等用詞，" +
+    "並只輸出合法 JSON。";
+
+const TW_CHAR_MAP = {
+    这: "這", 个: "個", 们: "們", 么: "麼", 为: "為", 会: "會", 过: "過", 还: "還", 进: "進", 边: "邊",
+    开: "開", 关: "關", 门: "門", 间: "間", 时: "時", 长: "長", 点: "點", 动: "動", 带: "帶", 帮: "幫",
+    让: "讓", 说: "說", 话: "話", 读: "讀", 写: "寫", 学: "學", 习: "習", 练: "練", 买: "買", 卖: "賣",
+    钱: "錢", 实: "實", 际: "際", 总: "總", 结: "結", 给: "給", 经: "經", 绝: "絕", 对: "對", 错: "錯",
+    简: "簡", 单: "單", 难: "難", 轻: "輕", 紧: "緊", 张: "張", 双: "雙", 脚: "腳", 脸: "臉", 脑: "腦",
+    体: "體", 觉: "覺", 听: "聽", 见: "見", 视: "視", 认: "認", 识: "識", 记: "記", 忆: "憶", 应: "應",
+    该: "該", 变: "變", 换: "換", 摆: "擺", 捡: "撿", 扫: "掃", 挂: "掛", 叠: "疊", 洁: "潔", 净: "淨",
+    湿: "濕", 温: "溫", 凉: "涼", 热: "熱", 烫: "燙", 烧: "燒", 饭: "飯", 汤: "湯", 盘: "盤", 转: "轉",
+    缩: "縮", 睁: "睜", 闭: "閉", 迈: "邁", 离: "離", 达: "達", 选: "選", 择: "擇", 决: "決", 确: "確",
+    续: "續", 继: "繼", 随: "隨", 顺: "順", 势: "勢", 态: "態", 气: "氣", 声: "聲", 响: "響", 静: "靜",
+    专: "專", 乐: "樂", 欢: "歡", 爱: "愛", 烦: "煩", 压: "壓", 稳: "穩", 撑: "撐", 挤: "擠", 摇: "搖",
+    贴: "貼", 拧: "擰", 举: "舉", 装: "裝", 储: "儲", 备: "備", 卫: "衛", 纸: "紙", 垫: "墊", 裤: "褲",
+    袜: "襪", 柜: "櫃", 灯: "燈", 帘: "簾", 镜: "鏡", 锁: "鎖", 钥: "鑰", 电: "電", 机: "機", 线: "線",
+    网: "網", 页: "頁", 标: "標", 题: "題", 录: "錄", 档: "檔", 夹: "夾", 图: "圖", 画: "畫", 书: "書",
+    笔: "筆", 课: "課", 业: "業", 试: "試", 问: "問", 医: "醫", 药: "藥", 伤: "傷", 护: "護", 联: "聯",
+    拨: "撥", 内: "內", 没: "沒", 够: "夠", 丢: "丟", 着: "著", 懒: "懶", 处: "處", 暂: "暫", 缓: "緩",
+    来: "來", 现: "現", 请: "請", 谢: "謝", 细: "細", 约: "約", 组: "組", 级: "級", 红: "紅", 绿: "綠",
+    蓝: "藍", 黄: "黃", 猫: "貓", 户: "戶", 办: "辦", 规: "規", 计: "計", 误: "誤", 纯: "純", 终: "終",
+    头: "頭", 杂: "雜", 软: "軟", 络: "絡", 频: "頻", 篮: "籃", 窝: "窩", 饼: "餅"
+};
+const TW_CHAR_REGEX = new RegExp(`[${Object.keys(TW_CHAR_MAP).join("")}]`, "g");
+
+// 多字詞修正（先經過單字轉換，再用詞境安全處理「尽／里／发／松／干／后／准／复／并／台」等一對多字）
+const TW_PHRASE_FIXES = [
+    ["尽量", "儘量"], ["尽快", "儘快"], ["尽可能", "儘可能"], ["尽管", "儘管"], ["尽早", "儘早"],
+    ["里面", "裡面"], ["哪里", "哪裡"], ["這里", "這裡"], ["那里", "那裡"],
+    ["家里", "家裡"], ["屋里", "屋裡"], ["店里", "店裡"], ["包里", "包裡"],
+    ["嘴里", "嘴裡"], ["心里", "心裡"], ["手里", "手裡"], ["水里", "水裡"],
+    ["袋里", "袋裡"], ["籃里", "籃裡"], ["櫃里", "櫃裡"], ["房間里", "房間裡"],
+    ["浴室里", "浴室裡"], ["腦海里", "腦海裡"], ["被窩里", "被窩裡"], ["口袋里", "口袋裡"],
+    ["頭发", "頭髮"], ["发覺", "發覺"], ["发現", "發現"], ["发生", "發生"], ["发作", "發作"], ["发呆", "發呆"],
+    ["放松", "放鬆"], ["輕松", "輕鬆"], ["松開", "鬆開"], ["松口氣", "鬆口氣"],
+    ["干淨", "乾淨"], ["干脆", "乾脆"], ["擦干", "擦乾"], ["吹干", "吹乾"], ["晾干", "晾乾"], ["餅干", "餅乾"],
+    ["然后", "然後"], ["之后", "之後"], ["以后", "以後"], ["最后", "最後"],
+    ["背后", "背後"], ["往后", "往後"], ["向后", "向後"], ["稍后", "稍後"],
+    ["准備", "準備"], ["標准", "標準"], ["准確", "準確"],
+    ["恢复", "恢復"], ["重复", "重複"], ["复雜", "複雜"],
+    ["并且", "並且"], ["并不", "並不"], ["并列", "並列"],
+    ["台燈", "檯燈"], ["櫃台", "櫃檯"],
+    ["屏幕", "螢幕"], ["鼠標", "滑鼠"], ["軟件", "軟體"], ["硬件", "硬體"],
+    ["網絡", "網路"], ["信息", "訊息"], ["視頻", "影片"], ["默認", "預設"],
+    ["打印", "列印"], ["文件夾", "資料夾"]
+];
+
+function toTaiwanTraditional(str) {
+    let out = String(str ?? "").replace(TW_CHAR_REGEX, (ch) => TW_CHAR_MAP[ch] || ch);
+    for (const [from, to] of TW_PHRASE_FIXES) {
+        if (out.includes(from)) out = out.replaceAll(from, to);
+    }
+    return out.replace(/尽/g, "盡");
+}
+
+function deepConvertToTW(value) {
+    if (typeof value === "string") return toTaiwanTraditional(value);
+    if (Array.isArray(value)) return value.map(deepConvertToTW);
+    if (value && typeof value === "object") {
+        const result = {};
+        for (const [k, v] of Object.entries(value)) {
+            result[k] = deepConvertToTW(v);
+        }
+        return result;
+    }
+    return value;
 }
 
 function extractJson(rawText) {
@@ -488,7 +570,7 @@ async function requestModelOnce(prompt, model) {
             }
             throw new Error("AI 回傳內容為空，請再試一次。");
         }
-        return extractJson(rawText);
+        return deepConvertToTW(extractJson(rawText));
     }
 
     if (!state.apiKey.trim()) {
@@ -524,7 +606,7 @@ async function requestModelOnce(prompt, model) {
             steps: []
         };
     }
-    return extractJson(rawText);
+    return deepConvertToTW(extractJson(rawText));
 }
 
 async function callAIForJSON(prompt) {

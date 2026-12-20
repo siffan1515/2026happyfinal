@@ -17,6 +17,14 @@ const FALLBACK_CHAIN = [
     // , "gemma-4-26b-a4b-it"
 ];
 
+const SYSTEM_INSTRUCTION =
+    "你必須全程使用台灣正體中文（繁體中文、台灣習慣用語）回覆，嚴禁出現任何簡體字或中國大陸用語。" +
+    "請特別留意易混字與用詞：使用「儘量／儘快／儘可能／儘管」而非簡體的「尽量／尽快／尽可能／尽管」、" +
+    "使用「裡面／這裡／哪裡」而非「里面／这里／哪里」、" +
+    "使用「頭髮／發現／放鬆／乾淨／準備／然後／之後／最後／躺著」而非對應簡體字、" +
+    "使用「螢幕／滑鼠／軟體／網路／影片／資料夾／列印／預設／訊息」。" +
+    "請只輸出使用者指定的合法 JSON 格式，不要多餘文字。";
+
 const ALLOWED_MODELS = new Set(FALLBACK_CHAIN);
 
 // 若有預覽網址或額外網域，請於 Vercel 環境變數新增 ALLOWED_ORIGINS（以半形逗號分隔）
@@ -188,6 +196,9 @@ export default async function handler(req, res) {
                     "x-goog-api-key": apiKey
                 },
                 body: JSON.stringify({
+                    systemInstruction: {
+                        parts: [{ text: SYSTEM_INSTRUCTION }]
+                    },
                     contents: [{ role: "user", parts: [{ text: prompt }] }],
                     generationConfig: {
                         responseMimeType: "application/json"
