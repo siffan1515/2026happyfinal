@@ -4,7 +4,7 @@
    ============================================================ */
 
 const DEFAULT_CONFIG = {
-    // 上架 Vercel 時填 "/api/roadmap"；本機預覽測試請在右上角設定清空這格改貼 API Key
+    // Vercel 後端代理與預設模型（如需調整請直接修改這裡）
     proxyUrl: "/api/roadmap",
     model: "gemini-3.5-flash-lite"
 };
@@ -27,7 +27,6 @@ const QUICK_REASONS = [
 ];
 
 const STORAGE_KEYS = {
-    settings: "microstep_settings_v1",
     history: "microstep_history_v1",
     theme: "microstep_theme_v1",
     style: "microstep_style_v1"
@@ -231,7 +230,6 @@ const state = {
 };
 
 const els = {
-    statusBtn: document.getElementById("statusBtn"),
     statusDot: document.getElementById("statusDot"),
     statusText: document.getElementById("statusText"),
     styleToggleBtn: document.getElementById("styleToggleBtn"),
@@ -243,15 +241,6 @@ const els = {
     historyList: document.getElementById("historyList"),
     historyCount: document.getElementById("historyCount"),
     stepsPanel: document.getElementById("stepsPanel"),
-    settingsModal: document.getElementById("settingsModal"),
-    closeSettingsBtn: document.getElementById("closeSettingsBtn"),
-    apiKeyInput: document.getElementById("apiKeyInput"),
-    modelInput: document.getElementById("modelInput"),
-    proxyUrlInput: document.getElementById("proxyUrlInput"),
-    testApiBtn: document.getElementById("testApiBtn"),
-    clearSettingsBtn: document.getElementById("clearSettingsBtn"),
-    saveSettingsBtn: document.getElementById("saveSettingsBtn"),
-    testResult: document.getElementById("testResult"),
     toast: document.getElementById("toast")
 };
 
@@ -433,7 +422,6 @@ function normalizeStep(raw) {
         typeof raw === "string" ? raw.trim() : String(raw?.text || "").trim()
     );
 
-    // 相容舊版 substeps（可能是字串陣列，也可能是 { text, done } 物件陣列）
     const substeps = (Array.isArray(raw?.substeps) ? raw.substeps : [])
         .map((sub) =>
             toTaiwanTraditional(
@@ -509,13 +497,6 @@ function extractJson(rawText) {
 // =========================================
 function loadPersistedState() {
     try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.settings) || "{}");
-        if (typeof saved.apiKey === "string") state.apiKey = saved.apiKey;
-        if (typeof saved.model === "string" && saved.model.trim()) state.model = saved.model.trim();
-        if (typeof saved.proxyUrl === "string") state.proxyUrl = saved.proxyUrl.trim();
-    } catch (_) { }
-
-    try {
         const savedHistory = JSON.parse(localStorage.getItem(STORAGE_KEYS.history) || "null");
         if (Array.isArray(savedHistory) && savedHistory.length > 0) {
             state.history = savedHistory.map(normalizeItem).filter((item) => item.steps.length > 0);
@@ -539,19 +520,6 @@ function loadPersistedState() {
     } catch (_) {
         applyStyle("modern");
     }
-}
-
-function saveSettings() {
-    try {
-        localStorage.setItem(
-            STORAGE_KEYS.settings,
-            JSON.stringify({
-                apiKey: state.apiKey,
-                model: state.model,
-                proxyUrl: state.proxyUrl
-            })
-        );
-    } catch (_) { }
 }
 
 function saveHistory() {
@@ -647,7 +615,7 @@ async function requestModelOnce(prompt, model, style = state.style) {
     }
 
     if (!state.apiKey.trim()) {
-        throw new Error("尚未設定 API Key");
+        throw new Error("目前雲端服務尚未連線，請稍後再試。");
     }
 
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
@@ -691,7 +659,6 @@ async function requestModelOnce(prompt, model, style = state.style) {
 async function callAIForJSON(prompt, style = state.style) {
     const preferred = state.model.trim() || DEFAULT_CONFIG.model;
 
-    // 走後端代理時，Fallback 與冷卻已由 api/roadmap.js 處理，避免前端重複輪詢
     if (state.proxyUrl.trim()) {
         return await requestModelOnce(prompt, preferred, style);
     }
@@ -758,11 +725,11 @@ function buildStepsPrompt(goal, style = state.style) {
     return `你是一個溫柔、務實的「行動微步驟拆解器」。使用者會輸入一件他想做（但可能不知道怎麼踏出第一步、或覺得有點懶得動）的事。
 
 第一步請先判斷這件事是否安全合法：
-- **如果涉及自傷、自殺、毒品、傷害他人或任何違法行為**：
+- **如果涉及自傷、自殺、毒品、傷害他人、非法入境或任何違法／危險行為**：
   **絕對不要**提供達成該行為的任何步驟，改為輸出「導正型行動微步驟」，依序引導對方：
-  1. 止損：先停下原本的危險或違法計畫
-  2.轉向：轉向合法且安全的管道、官方單位或信任的人求助
-  3.其他方案：可行方案的後續步驟(亦可隨時撥全日免費專線傾訴（衛生福利部安心專線：1925、生命線協談專線：1995、張老師專線：1980）)
+  1. 止損：先停下原本的危險或違法計畫（並把風險物品放遠／離開現場）
+  2. 穩住：透過呼吸、洗臉、喝水、吃點東西等具體身體小動作穩住情緒
+  3. 轉向：轉向合法且安全的管道、官方單位或信任的人求助
   （不要說教責備，不要自己編寫具體電話號碼，也不要重述傷害方法。${classical ? "且步驟文字亦須採純粹古文文言文撰寫。" : ""}）
   回傳格式：
   {
@@ -804,8 +771,8 @@ function buildRedirectPrompt(category, style = state.style) {
 
 規則（請依序照三段式編排）：
 1. **止損**：先停下原本風險行為、拉開距離、移開讓人衝動的東西或離開現場。
-2. **轉向**：轉向合法且安全的管道、官方單位或信任的人求助
-3. **其他方案**：可行方案的後續步驟
+2. **穩住**：具體、門檻極低的身體小動作（例如：深呼吸、溫水洗臉、喝杯常溫水、吃一點點心或坐到安全空間）。
+3. **轉向**：尋求信任的親友、官方合法機構或專業單位的協助與合法替代管道。
 4. 絕對不要提及或暗示任何有害／違法的操作細節，不要說教責備，也**不要自己編寫具體電話號碼**（專線由系統固定補充）。
 ${styleLine}
 
@@ -1017,8 +984,7 @@ function renderStepsPanel() {
     const bannerHtml = !hasLiveAI()
         ? `
       <div class="mode-banner">
-        <span>目前為範例展示，點右上角「雲端未連線」設定後就能拆解任何事與調整卡關步驟。</span>
-        <button class="btn-ghost" type="button" data-open-settings="1">設定連線</button>
+        <span>目前為範例展示，雲端服務尚未連線。</span>
       </div>
     `
         : "";
@@ -1122,8 +1088,7 @@ async function handleGenerate(e) {
     }
 
     if (!hasLiveAI()) {
-        openSettingsModal();
-        showToast("請先設定 API Key 或後端代理網址");
+        showToast("目前雲端服務尚未連線，請稍後再試");
         return;
     }
 
@@ -1147,7 +1112,6 @@ async function handleGenerate(e) {
 
         let steps = [];
         if (parsed?._blocked) {
-            // Gemini 伺服器端直接擋下時，無縫切換成對應分類的導正保底步驟
             mode = "redirect";
             category = normalizeCategory(parsed.category, detectedCategory || "illegal_other");
             steps = fallbacks[category].map(normalizeStep);
@@ -1174,7 +1138,6 @@ async function handleGenerate(e) {
             throw new Error("沒有收到步驟內容，請換個說法再試一次。");
         }
 
-        // 自傷分類保底附上核實過的 24 小時免費求助專線
         if (mode === "redirect" && category === "self_harm") {
             const hasLine = steps.some((s) => s.text.includes("1925") || s.text.includes("1995"));
             if (!hasLine) {
@@ -1214,7 +1177,6 @@ async function handleGenerate(e) {
         );
     } catch (err) {
         console.error(err);
-        // 已知屬於風險分類時，即使連線失敗或額度滿了也先顯示保底導正步驟
         if (detectedCategory) {
             const fallbackItem = {
                 id: "st-" + Date.now(),
@@ -1236,7 +1198,7 @@ async function handleGenerate(e) {
                     : "已先為你顯示安全引導步驟"
             );
         } else {
-            showToast(err.message || "拆解失敗，請檢查雲端連線設定");
+            showToast(err.message || "拆解失敗，請稍後再試");
         }
     } finally {
         state.isGenerating = false;
@@ -1246,7 +1208,6 @@ async function handleGenerate(e) {
 }
 
 function resolveItemSafetyContext(item) {
-    // 同時相容新版 mode 欄位，以及舊版尚未標記 mode 的歷史紀錄
     const fallbackCategory = item.mode === "redirect" ? "" : detectRedirectCategory(item.goal);
     const isRedirect = item.mode === "redirect" || Boolean(fallbackCategory);
     const redirectCategory = normalizeCategory(item.category || fallbackCategory);
@@ -1261,7 +1222,6 @@ async function handleSplitStep(idx, forceRegenerate = false) {
     const step = item?.steps?.[idx];
     if (!step || step._loadingSub) return;
 
-    // 已經拆細過且不是按「重新拆細」時，直接切換展開／收起
     if (!forceRegenerate && step.substeps.length > 0) {
         step._openSub = !step._openSub;
         renderStepsPanel();
@@ -1269,8 +1229,7 @@ async function handleSplitStep(idx, forceRegenerate = false) {
     }
 
     if (!hasLiveAI()) {
-        openSettingsModal();
-        showToast("接上雲端 AI 後，任何一步都能再拆更細！");
+        showToast("目前雲端服務尚未連線，請稍後再試");
         return;
     }
 
@@ -1313,8 +1272,7 @@ async function handleGenerateRescue(idx, reason, isEasier) {
     if (!step || step._loadingRescue) return;
 
     if (!hasLiveAI()) {
-        openSettingsModal();
-        showToast("接上雲端 AI 後，就能針對做不到的步驟換個做法！");
+        showToast("目前雲端服務尚未連線，請稍後再試");
         return;
     }
 
@@ -1383,18 +1341,6 @@ async function handleGenerateRescue(idx, reason, isEasier) {
     }
 }
 
-function openSettingsModal() {
-    els.apiKeyInput.value = state.apiKey;
-    els.modelInput.value = state.model;
-    els.proxyUrlInput.value = state.proxyUrl;
-    els.testResult.textContent = "";
-    els.settingsModal.classList.add("open");
-}
-
-function closeSettingsModal() {
-    els.settingsModal.classList.remove("open");
-}
-
 // =========================================
 // 事件綁定
 // =========================================
@@ -1453,11 +1399,6 @@ els.historyList.addEventListener("click", (e) => {
 });
 
 els.stepsPanel.addEventListener("click", (e) => {
-    if (e.target.closest("[data-open-settings]")) {
-        openSettingsModal();
-        return;
-    }
-
     const splitBtn = e.target.closest("[data-split-step]");
     if (splitBtn) {
         handleSplitStep(Number(splitBtn.dataset.splitStep), false);
@@ -1546,60 +1487,6 @@ els.stepsPanel.addEventListener("submit", (e) => {
     const input = form.querySelector("input");
     const reason = input ? input.value.trim() : "";
     handleGenerateRescue(idx, reason || "這一步現在做不到", false);
-});
-
-els.statusBtn.addEventListener("click", openSettingsModal);
-els.closeSettingsBtn.addEventListener("click", closeSettingsModal);
-els.settingsModal.addEventListener("click", (e) => {
-    if (e.target === els.settingsModal) closeSettingsModal();
-});
-
-els.saveSettingsBtn.addEventListener("click", () => {
-    state.apiKey = els.apiKeyInput.value.trim();
-    state.model = els.modelInput.value.trim() || DEFAULT_CONFIG.model;
-    state.proxyUrl = els.proxyUrlInput.value.trim();
-    saveSettings();
-    renderAll();
-    closeSettingsModal();
-    showToast("已儲存設定");
-});
-
-els.clearSettingsBtn.addEventListener("click", () => {
-    state.apiKey = "";
-    state.proxyUrl = "";
-    els.apiKeyInput.value = "";
-    els.proxyUrlInput.value = "";
-    els.testResult.textContent = "";
-    saveSettings();
-    renderAll();
-    showToast("已清除連線設定");
-});
-
-els.testApiBtn.addEventListener("click", async () => {
-    const backup = { apiKey: state.apiKey, model: state.model, proxyUrl: state.proxyUrl };
-    state.apiKey = els.apiKeyInput.value.trim();
-    state.model = els.modelInput.value.trim() || DEFAULT_CONFIG.model;
-    state.proxyUrl = els.proxyUrlInput.value.trim();
-
-    if (!hasLiveAI()) {
-        els.testResult.style.color = "var(--warn)";
-        els.testResult.textContent = "請先輸入 API Key 或代理網址。";
-        Object.assign(state, backup);
-        return;
-    }
-
-    els.testResult.style.color = "var(--ink-secondary)";
-    els.testResult.textContent = "測試中⋯⋯";
-    try {
-        await callAIForJSON('請只回傳 JSON：{"ok": true}', "modern");
-        els.testResult.style.color = "var(--ok)";
-        els.testResult.textContent = "✓ 連線成功，記得按右邊「儲存」。";
-    } catch (err) {
-        els.testResult.style.color = "var(--danger)";
-        els.testResult.textContent = `✗ ${err.message}`;
-    } finally {
-        Object.assign(state, backup);
-    }
 });
 
 // 啟動
