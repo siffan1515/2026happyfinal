@@ -12,8 +12,11 @@ const DEFAULT_CONFIG = {
 const FALLBACK_MODELS = [
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
+    "gemini-3.8-flash",
     "gemini-3.6-flash",
-    "gemini-3.8-flash"
+    "gemini-helium",
+    "gemini-2.5-flash-lite",
+    "gemini-3-flash-preview"
 ];
 
 const QUICK_REASONS = [
@@ -467,6 +470,7 @@ async function requestModelOnce(prompt, model) {
         if (!res.ok) {
             const err = new Error(data?.error || `雲端代理回應錯誤（HTTP ${res.status}）`);
             err.status = res.status;
+            err.noRetry = data?.code === "PROXY_RATE_LIMIT";
             throw err;
         }
         const rawText =
@@ -482,7 +486,7 @@ async function requestModelOnce(prompt, model) {
                     steps: []
                 };
             }
-            return extractJson(JSON.stringify(data));
+            throw new Error("AI 回傳內容為空，請再試一次。");
         }
         return extractJson(rawText);
     }
@@ -525,6 +529,12 @@ async function requestModelOnce(prompt, model) {
 
 async function callAIForJSON(prompt) {
     const preferred = state.model.trim() || DEFAULT_CONFIG.model;
+
+    // 走後端代理時，Fallback 與冷卻已由 api/roadmap.js 處理，避免前端重複輪詢
+    if (state.proxyUrl.trim()) {
+        return await requestModelOnce(prompt, preferred);
+    }
+
     const modelsToTry = [...new Set([preferred, ...FALLBACK_MODELS])];
     let lastError = null;
     let saw429 = false;
@@ -545,7 +555,7 @@ async function callAIForJSON(prompt) {
                     break;
                 }
 
-                if (status === 429) {
+                if (status === 429 && !err.noRetry) {
                     saw429 = true;
                     await sleep(200 + Math.random() * 300);
                     break;
